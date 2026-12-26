@@ -1,14 +1,15 @@
 ---
 name: orchestrate
-description: Run crc orchestrate / PABCD phase control
+description: Show or move the PABCD phase with crc orchestrate
 ---
 
 # orchestrate
 
-Use the cursorclaw CLI from the repo checkout:
-
 ```bash
-node bin/cursorclaw.mjs orchestrate --help
+crc orchestrate status
+crc orchestrate --help
 ```
 
-Follow the matching skill under `skills/` (folder name = skill name). Prefer evidence over intent. State lives in `.codexclaw/`.
+Move a phase only when the user asked for the work. Follow the `cxc-pabcd` skill for the attestation each edge needs.
+
+If `crc` is not found, run `scripts/global-install.sh` in the lidgeclaw checkout.

@@ -1,14 +1,14 @@
 ---
 name: status
-description: Show cursorclaw / PABCD status
+description: Show the position of the current loop
 ---
 
 # status
 
-Use the cursorclaw CLI from the repo checkout:
-
 ```bash
-node bin/cursorclaw.mjs status --help
+crc loop status
 ```
 
-Follow the matching skill under `skills/` (folder name = skill name). Prefer evidence over intent. State lives in `.codexclaw/`.
+Report the phase, the unmet criteria and the `next:` line. State lives in `.codexclaw/`.
+
+If `crc` is not found, run `scripts/global-install.sh` in the lidgeclaw checkout.

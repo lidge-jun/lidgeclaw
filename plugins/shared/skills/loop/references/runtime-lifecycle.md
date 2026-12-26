@@ -1,98 +1,103 @@
 # Loop runtime lifecycle
 
 Read only for authorized HOTL entry/resume or continuation/completion diagnosis.
-Mode selection belongs to ../SKILL.md; phase control belongs to
-../../pabcd/references/phase-control.md. Follow the live host tool contract.
+Mode selection belongs to [cxc-loop](../SKILL.md); follow the live host tool contract.
 
-## Orchestrate mandate (ORCH-MANDATE-01, STRICT)
+## Entry and resume
 
-A loop claim without persisted FSM evidence is INVALID. Narrating phases ("now I'm in
-B", "audit passed") without their `cxc orchestrate` transitions is the exact
-failure mode this rule exists to stop: the Stop hook never arms, the ledger stays
-empty, and the "loop" is one ordinary turn wearing a loop costume. Mandatory sequence
-for EVERY loop entry or re-entry:
+Before claiming loop progress, apply ORCH-MANDATE-01 in
+[cxc-loop](../SKILL.md#execution-invariants) and the binding, status and artifact procedure in
+[phase control](../../pabcd/references/phase-control.md)
+(SESSION-IDENTITY-01, ORCH-ARTIFACT-01, ATTEST-SHAPE-01).
+A phase without a persisted transition and real artifact did not happen.
+If PATH resolves an older development `cxc`, run session, orchestrate and loop
+commands through the installed plugin, `node "<pluginRoot>/bin/cursorclaw.mjs"`, and
+leave the development checkout untouched.
 
-1. Use YOUR current SessionStart binding (SESSION-IDENTITY-01). When native
-   CODEX_THREAD_ID is present, corroborate it with `cxc session current` before
-   mutation. Missing, inherited or conflicting line: run `cxc session current`,
-   then explicit `cxc session bind` from the verified native cwd. Never set the
-   environment ID yourself, choose latest state or replay a synthetic hook event.
-   If validation fails, report it and continue independently authorized work.
-   Binding creates missing FSM state only; it does not verify hooks or arm Stop.
-2. `cxc orchestrate status --session <id>` — read the real phase before claiming any.
-3. For a new authorized HOTL goal: create_goal, cxc loop init, register the plan,
-   then enter P. On resume, inspect and reuse the matching active goal and bound
-   plan; do not recreate or overwrite them. Resolve a mismatched goal/scope first.
-   HITL enters I or P only within the requested scope and without a host goal.
-4. Advance the four gated work edges (P>A, A>B, B>C, C>D) with
-   `cxc orchestrate <phase> --attest <json>` — or `--attest-file <path>`, which is
-   REQUIRED on Windows because PowerShell cannot pass inline JSON as one argument —
-   carrying the phase's real artifact
-   (ORCH-ARTIFACT-01). Every attest names the edge it advances with `from`/`to`,
-   plus that edge's own keys (`planUnit` on P>A, `workPhaseId` on every gated edge
-   under a bound goalplan, `testReceiptPath` on C>D) — canonical table and
-   copy-paste objects: [Phase control](../../pabcd/references/phase-control.md) (ATTEST-SHAPE-01).
-   Entry edges (IDLE→P, I→P) are explicit commands without an
-   attest JSON — the shipped gate (`dist/attest.js` GATED_TRANSITIONS) gates exactly
-   those four. A phase without its persisted transition did not happen — the
-   footer/ledger is the only proof of phase.
-5. After D closes to IDLE, read durable state (goalplan + ledger) to confirm remaining
-   work, then re-enter P for the next work-phase with
-   `cxc orchestrate P --session <id>`.
+For a new authorized HOTL goal in Codex, follow this order:
 
-Work performed outside the FSM does not count as loop progress: re-enter and attest
-it before building on it. Runtime companions (shipped): a loop/goalplan/
-continue-until-done request hitting an UN-ARMED FSM gets the arming mandate injected
-at prompt time (`LOOP_ARM_DIRECTIVE`, hook `UserPromptSubmit`), and an active goal
-with no in-flight cycle gets the Stop-time block naming the arming command
-(GOAL-IDLE-CONTINUE-01) — but neither companion moves a phase for you; the commands
-remain yours to run.
+```text
+create_goal
+  -> crc loop init, criteria, work-phases
+  -> each work-phase: P (research, then plan) -> A -> B -> C -> D
+  -> crc loop finish prints LOOP DONE
+  -> update_goal status complete
+```
+
+In Claude Code the agent has no goal tool. Run `crc loop init` first, hand the user the `/goal` line from the
+[Host map](../../dev/references/host-map.md#continuing-a-loop) and go on working. When `crc loop finish` prints
+`LOOP DONE`, show that output; the user's goal ends on it. In Cursor and ZCode nothing starts another turn, so end an
+unfinished turn with the `next:` line of `crc loop status`.
+
+The [durable plan](durable-goalplan.md) owns the goal text and registration. On resume,
+inspect and reuse the matching active goal and plan. Resolve scope mismatches instead of
+overwriting them: `loop init` refuses to replace an open cycle or an unfinished plan. HITL enters only within its requested scope and without a host goal.
+After D closes to IDLE, run `crc loop status` and apply the
+[next-work-phase rule](../SKILL.md) before another P.
+
+Work outside the FSM must be reconciled and genuinely attested before it counts
+as loop progress.
+
+## Each goal turn
+
+Run `crc loop status` first, and again after compaction. It rebuilds the position from
+session state, goalplan and decisions, so it needs nothing from the transcript. It prints
+the phase, the active work-phase, unmet criteria and one `next` line. Follow that line.
+When the bound source worktree was deleted, it prints the Git command that restores it.
+When it prints `--cwd`, use that `--cwd` on every `crc` command. A `plateau` line means
+that the last metric values did not improve. Re-plan with at least two different approaches.
+
+## Waiting on the user
+
+An active goal continues while a question is open. When all remaining work waits on
+the user:
+
+1. Ask through the host, record it with `crc loop ask --work-phase <id> [--criterion <id>]`,
+   and continue independent work.
+2. When `loop status` says to wait, state the open question once and end the turn.
+3. In Codex, when the same wait holds for three consecutive goal turns, call `update_goal` with
+   status `blocked`. Codex forbids it earlier. Use `paused` only when the user asks for a pause.
+4. When the reply arrives, run `crc loop decide`, then `crc loop status`, and work in that
+   turn. The agent cannot reactivate a blocked goal, so tell the user to resume it if
+   automatic continuation is wanted.
 
 ## Completion gate (GOAL-COMPLETE-GATE-01, shipped)
 
-`update_goal {status:"complete"}` is gated by a deterministic PreToolUse hook,
-not just discipline text. The hook DENIES the call when:
+`crc loop finish` decides completion. It exits 0 and prints one line starting
+`LOOP DONE` only when a goalplan is bound, no cycle is open, at least one work-phase is live
+and all of them are done, at least one criterion exists and all are met with evidence, and the source binding is intact. Otherwise
+it exits 1 and names each reason. It also refuses when it cannot read the state, the plan
+or the source. Never weaken criteria or shrink a plan to pass (LOOP-CONTINUE-01).
 
-- a PABCD cycle is in flight (`orchestrationActive`, phase not IDLE/I) — close
-  the cycle through D (or `cxc orchestrate reset`) first; or
-- the session-bound goalplan fails the E8 gate (`cxc loop validate`): undone
-  work phases, unmet criteria, `met` marks without `capturedEvidence`, or an
-  empty unregistered plan.
+In Codex, call `update_goal` with status complete only after that line appears. Nothing blocks an
+earlier call, so the order is the agent's obligation.
 
-The plugin's completion gate does not deny blocked status; this does not override
-the host tool's blocked-status conditions or authorize an early stop. The gate is
-fail-open on IO errors and does not fire without state or a bound goalplan.
-Do not shrink the goalplan to pass the gate (LOOP-CONTINUE-01).
+On refusal, act on the named reason: restore unreadable state or a missing plan, close an
+open cycle through real D evidence, or meet the criterion. `crc loop validate` checks the
+plan alone. Reset is a separately authorized control action.
+
+When the change of the current B already landed as a pull request that merged, or that is
+open with every check passing, record it with `crc loop pr-record --pr <url>`. The command
+checks the PR once with `gh`. The record lets B>C accept an unchanged source for that B
+(SOURCE-DELTA-01). It does not count towards completion: it never replaces a phase, a
+criterion or IDLE. Each phase still closes through D, and each criterion is met with
+evidence, which may be the PR URL. A PR that is closed, still running checks, or failing
+any check is refused and nothing is written.
+Run it from the session's checkout (or pass `--cwd`): in repo and local state mode
+the record is read there, so pr-record refuses a directory that holds no state for the
+session. External mode shares the record across the origin's checkouts.
+If `crc loop --help` does not list a verb named here, the installed plugin is older than
+these skills (`crc --version`). Update the plugin from the
+lidgeclaw checkout with `scripts/global-install.sh` and start a new session.
+
+A docs-only roadmap cycle in a repository that forbids committing plans keeps
+its plan units outside the commit (`CODEXCLAW_PLANS_DIR` or `state.plansDir`;
+`crc devlog path` shows where). B>C accepts a change to the plan unit bound at
+P>A, recorded on entry to B by path and digest, the same way it accepts a
+source change.
 
 Before waiting on dispatched work or long external processes, read
 [Waiting on work](waiting.md), the mode-neutral owner of wait and retirement rules.
-
-## Stop-continuation (shipped, L6)
-
-The active Stop hook (`handleStop`) returns `{"decision":"block","reason":...}` under
-an ACTIVE goal, including at IDLE when GOAL-IDLE-CONTINUE-01 names the next arming
-command and remaining work. Termination remains bounded by:
-
-- **Goal/phase guard** — no active goal → release (a plain interactive session never enters
-  the loop; it pauses for the human at P/A/B, and IDLE without a goal stays silent).
-  Phase `I` always releases (the Interview is HITL-only).
-- **Context-pressure bail** — don't pile on during compaction recovery.
-- **Stagnation cap** — a bounded `stopBlockCount` per phase; after `MAX_STOP_BLOCKS`
-  consecutive blocks at the same phase with no transition, the loop releases so it can
-  never trap a session. A real transition (chat or CLI) resets the counter, so each
-  phase of a healthy P→A→B→C→D gets a fresh budget. This is the runtime companion to
-  LOOP-DOOM-01, not a success signal; after release, apply the no-progress discipline
-  before retrying the same phase.
-- **Objective plateau block** — for active maximize goals with session-scoped metrics,
-  two non-improving same-metric rows switch the block reason from plain continuation
-  to "step back and re-plan with divergence." This still uses the same bounded
-  `MAX_STOP_BLOCKS` release path and never asks the user inside goal mode.
-
-### Stop decision matrix
-
-| Condition | Decision |
-|-----------|----------|
-| No active goal, or phase I | Release |
-| Active goal + in-flight cycle | Bounded block (continue phase) |
-| Active goal + IDLE with remaining work | Block with arming command |
-| Context pressure or stagnation cap exhausted | Release (not a success signal) |
+It also owns the cross-turn preflight: a host goal starts a new turn when the thread
+is idle, but a dispatch expected to outlive this turn still needs a verified wake arranged
+BEFORE the turn yields.

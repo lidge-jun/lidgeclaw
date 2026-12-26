@@ -1,6 +1,6 @@
 ---
-name: repo-map
-description: "Use RepoMap for codebase overview, structure maps, symbol overview, and architecture map exploration. Triggers: repo map, codebase overview, structure map, 와꾸, project structure, unfamiliar codebase exploration, symbol overview, architecture map."
+name: cxc-repo-map
+description: "Use for repo structure and symbol maps. Triggers: repo map, codebase overview, architecture map, 와꾸."
 metadata:
   short-description: "One-shot tree-sitter symbol map with PageRank for unfamiliar codebase exploration."
 ---
@@ -22,7 +22,7 @@ gravity, and the likely architectural center of a subtree.
 Use `rg` for text, filenames, comments, literal strings, and byte-level regex
 searches.
 
-Use `ast-grep` for shape search and deterministic rewrites: function/call
+Use `cxc-ast-grep` for shape search and deterministic rewrites: function/call
 patterns, imports, syntax-aware migrations, and codemods.
 
 Use this skill for an overview map, not for exact search. The map is a guide for
@@ -71,13 +71,13 @@ the path explicitly (e.g. `crc map dist/`) to map it anyway.
 `crc map` resolves its Python dependencies through a bootstrap ladder, so in most
 environments no manual install is needed:
 
-1. `CURSORCLAW_PYTHON` env override — that interpreter is used verbatim.
+1. `CODEXCLAW_PYTHON` env override — that interpreter is used verbatim.
 2. `uv` on PATH — the script runs via `uv run --with-requirements`, and deps
    resolve into uv's own rebuildable cache automatically (first run pays a short
    resolve; later runs are warm).
 3. An existing venv at `$CODEXCLAW_HOME|~/.codexclaw/venvs/repomap` — a user-level
    rebuildable derived cache (philosophy §2). Auto-created only when
-   `CURSORCLAW_MAP_BOOTSTRAP=1` is set (opt-in network install).
+   `CODEXCLAW_MAP_BOOTSTRAP=1` is set (opt-in network install).
 4. Bare `python3` — works when deps are already installed; otherwise degrades to
    the install hint below.
 
@@ -102,7 +102,7 @@ RepoMap stores derived tag cache data under:
 .codexclaw/cache/repomap/tags.v1
 ```
 
-Set `CURSORCLAW_REPOMAP_CACHE` to override the location. The cache is rebuildable
+Set `CODEXCLAW_REPOMAP_CACHE` to override the location. The cache is rebuildable
 derived data. It is wiped only by `crc reset --all`.
 
 ## Verification tiers
@@ -117,12 +117,8 @@ surface.
 
 - On-demand skill (`allow_implicit_invocation: false`); reached by trigger or
   explicit use.
-- Discoverability: a SessionStart hook
-  (`hooks/session-start-announcing-map-affordance.json`, ops) announces this
-  tool's existence once per session when the repo clears a source-file size gate.
-  That is a POINTER only — the map body is never session-injected (on-demand stays
-  the rule). This is the runtime companion to the `dev` §1.5 DEV-MAP-FIRST-01
-  routing, which is model-autonomous.
+- Nothing announces this tool or injects a map. The `dev` skill (DEV-MAP-FIRST-01) says when to
+  run it.
 - Stateless one-shot CLI: no daemon, server, MCP process, background indexer, or
   workspace watcher.
 - Lazygap 005 compliant: no dependency import or runtime setup is required for

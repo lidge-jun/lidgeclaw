@@ -130,20 +130,20 @@ curl -sS http://127.0.0.1:7717/api/agents
 
 ## Wrong Project Cwd From Service
 Symptom: `/status` or `!cxc status` shows the wrong `cwd`. Cause:
-`cxc service install` writes current cwd into launchd plist. Fix:
+`crc service install` writes current cwd into launchd plist. Fix:
 ```bash
-cxc service uninstall
+crc service uninstall
 cd /path/to/correct/project
-cxc service install
-cxc service status
+crc service install
+crc service status
 curl -sS http://127.0.0.1:7717/api/health
 ```
 
 ## Port Conflict On 7717
-Symptom: `cxc serve` cannot listen or health fails. Cause: another process owns
+Symptom: `crc serve` cannot listen or health fails. Cause: another process owns
 the default port. Fix:
 ```bash
 lsof -nP -iTCP:7717 -sTCP:LISTEN
-cxc serve --port 7727 --cwd "$PWD"
+crc serve --port 7727 --cwd "$PWD"
 curl -sS http://127.0.0.1:7727/api/health
 ```

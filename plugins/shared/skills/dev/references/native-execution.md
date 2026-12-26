@@ -1,5 +1,7 @@
 # Native execution
 
+On Claude Code, Cursor or ZCode, translate tool names with the [Host map](host-map.md).
+
 Use Codex's exposed execution capabilities; do not build another evaluator.
 This is agent-followed selection guidance, not a loader, hook, or guarantee that
 every host/model follows the same route. Explicit user and tool contracts win.
@@ -23,6 +25,7 @@ If `ALL_TOOLS` is offered, filter its metadata to discover candidates, then read
 the matching description/schema before calling the exact supported tool. A search
 match is not permission, and no match does not prove a plugin is uninstalled.
 Never guess `tools.tool_search` or treat a shell tool named `exec` as JS execution.
+For cursorclaw subagent dispatch, use the dispatch card in [delegation](../../pabcd/references/delegation.md): one cell resolves the family and spawns. Recheck the live schema when a card call fails or the toolset changes; the card is not evidence for an exact V2 helper spelling.
 Do not change code_mode_only/prewarm/interrupt settings or install a runtime as
 an implicit fallback. Read [worked examples](code-mode-examples.md) only when a
 concrete composition, projection, or cache pattern would help.
@@ -73,6 +76,9 @@ regions. Reconsider discovery ownership before repeating broad reads; do not rer
 the same oversized batch merely to recover its missing tail.
 
 ## Wait for the thing that actually exists
+
+For long-running commands, use `exec_command` with a short `yield_time_ms`, then poll the returned `session_id` with `write_stdin` while continuing authorized work (BG-TERMINAL-AFFORDANCE-01).
+In the Codex CLI, `/ps` lists the session's background terminals and `/stop` ends them; a `session_id` is a Codex execution handle, not an OS PID.
 
 Code Mode wait takes a returned running-cell identifier. A shell session_id uses
 the shell continuation tool; an agent handle uses that agent's wait API. Do not

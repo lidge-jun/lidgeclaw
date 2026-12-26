@@ -53,7 +53,7 @@ def tool_error(message):
 def main():
     """Main CLI entry point."""
     parser = argparse.ArgumentParser(
-        prog="cxc map",
+        prog="crc map",
         description="Generate a repository map showing important code structures.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
@@ -148,7 +148,7 @@ Examples:
     except ImportError:
         reqs = Path(__file__).with_name("requirements.txt").resolve()
         print(
-            f"cxc map: missing Python deps. Install: python3 -m pip install -r {reqs}",
+            f"crc map: missing Python deps. Install: python3 -m pip install -r {reqs}",
             file=sys.stderr
         )
         sys.exit(3)
@@ -227,7 +227,7 @@ Examples:
             
             print(map_content)
         else:
-            print("cxc map: no map generated (no parseable source files)", file=sys.stderr)
+            print("crc map: no map generated (no parseable source files)", file=sys.stderr)
             sys.exit(2)
             
     except KeyboardInterrupt:

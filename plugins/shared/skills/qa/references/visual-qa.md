@@ -1,6 +1,8 @@
 # Visual QA — grounding, metrics-first, oracle limits
 
-Deep rules for any VISUAL surface verdict (web UI, TUI). Everything here is E7
+On Claude Code, Cursor or ZCode, translate tool names with the [Host map](../../dev/references/host-map.md).
+
+Deep rules for any VISUAL surface verdict (web UI, TUI, desktop GUI). Everything here is E7
 discipline. The tool ladder itself (QA-TOOL-LADDER-01) is canonically owned by
 `dev-testing` §4.6; this file owns the evidence workflow AROUND those tools.
 
@@ -8,10 +10,10 @@ discipline. The tool ladder itself (QA-TOOL-LADDER-01) is canonically owned by
 
 A visual verdict must be grounded in rules, not taste:
 
-- Load `cxc-dev-frontend` for every visual QA pass — its §5 anti-slop rules and
-  `references/core/visual-verification.md` checklist (viewport matrix, CJK
+- Load `cxc-dev-design` for every visual QA pass — its
+  `references/build/anti-slop.md` rules and `references/build/visual-verification.md` checklist (viewport matrix, CJK
   clipping, focus visibility, CTA integrity, containment) ARE the rubric.
-- Load `cxc-dev-uiux-design` ONLY when the verdict judges design DIRECTION
+- Load its direction mode ONLY when the verdict judges design DIRECTION
   (personality, layout vocabulary, UX-state meaning) — not for mechanical
   render checks.
 - Every oracle PASS names the rule ids it checked (e.g. FE-HERO-01,
@@ -26,7 +28,7 @@ Capture deterministic evidence BEFORE any subjective verdict — the numbers aim
 the reviewer; they are not the verdict:
 
 1. **Viewport matrix screenshots** — 1440 / 1024 / 768 / 390 px (+320 when
-   text/buttons are dense), per `dev-frontend` visual-verification.md. Read
+   text/buttons are dense), per `dev-design` visual-verification.md. Read
    every screenshot back with `view_image`; a screenshot never inspected is
    not evidence.
 2. **DOM text extraction for text claims** — vision models degrade on dense
@@ -68,7 +70,7 @@ the screenshot.
 Record the source identity at capture time in `verdict.json` as
 `sourceSnapshotAt` (the `SourceIdentity` shape: `kind`, `commitSha`, `dirty`,
 `capturedAt`, `treeHash` when dirty, and `sourceRoot` for a bound worktree).
-For a bound session, capture the `sourceIdentity` from `cxc session current --json`
+For a bound session, capture the `sourceIdentity` from `crc session current --json`
 at observation time; keep its canonical root in every scenario and receipt. If that identity no longer describes
 the tree, the artifact does not support a PASS — re-capture rather than
 re-argue.

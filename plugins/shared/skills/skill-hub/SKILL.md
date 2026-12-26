@@ -1,14 +1,9 @@
 ---
-name: skill-hub
-description: "DEPRECATED: capability routing now lives in cxc-dev."
+name: cxc-skill-hub
+description: "Deprecated alias. Use cxc-dev."
 metadata:
   deprecated: true
   redirect: cxc-dev
 ---
 
-# skill-hub (DEPRECATED)
-
-Capability routing is now canonical in `dev/SKILL.md` under "Capability
-Routing Hub". The former implicit set claim is stale.
-
-Load `dev`, then follow its routing table.
+Load [cxc-dev](../dev/SKILL.md).

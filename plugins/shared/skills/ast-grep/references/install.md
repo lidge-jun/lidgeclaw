@@ -5,7 +5,7 @@ The helper resolves the `sg` binary lazily and never assumes a global install.
 ## Resolution order
 
 1. `CODEXCLAW_AST_GREP_SG_PATH` (explicit override; `OMO_AST_GREP_SG_PATH` fallback).
-2. codexclaw runtime: `$CURSOR_HOME/runtime/ast-grep/<os>-<arch>/sg`, then
+2. codexclaw runtime: `$CODEX_HOME/runtime/ast-grep/<os>-<arch>/sg`, then
    `~/.codexclaw/runtime/ast-grep/<os>-<arch>/sg`.
 3. A cached binary under this skill's `bin/`.
 4. `PATH` (via `which`).
@@ -42,6 +42,6 @@ which reports the resolved binary path and version, or a missing-binary hint.
 
 ## codexclaw doctor
 
-`cxc doctor` includes an `ast-grep` status line (provisioned / PATH fallback /
+`crc doctor` includes an `ast-grep` status line (provisioned / PATH fallback /
 missing / provisioning failed) with the binary path and version when available,
 so plugin health surfaces the runtime state without a separate command.

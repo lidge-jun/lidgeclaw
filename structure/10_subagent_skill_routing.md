@@ -1,12 +1,18 @@
 ---
 created: 2026-06-30
 tags: [cursorclaw, l14, subagent, skill-routing, design, sot]
-aliases: [L14 Design, subagent skill routing, cxc skill attachment]
+aliases: [L14 Design, subagent skill routing, crc skill attachment]
 ---
 
 # L14 — Subagent Skill Routing + Loop/Goal Handoff (Design SOT)
 
-Status: DESIGN + SHIPPED — **spawn surface status 260710: V1 is codexclaw's default; the model catalog pins sol/terra to V2 and luna to V1, while `features.multi_agent_v2` selects V2 only for fallback models. The surface pins on the first turn.** V2 requires task_name+message and rejects `items`; production builders emit `fork_turns:"none"` plus resolvable message mentions. Historical shape below documents the v1-era evolution. (E5 dispatch builder shipped in L15; lazygap_impl 020 added `INTENT_ROLE`/`routeDispatch` and the E3 spawn PreToolUse hook. When the spawn message is plaintext, the hook normalizes recognized mentions and inlines full SKILL.md bodies on V2-shaped spawns. Native ChatGPT-backend V2 presents ciphertext, so the hook appends a plaintext `[CXC-SKILL-AFFORDANCE]` self-load instruction when it cannot inline a body; the leaf guard and model+effort injection remain reliable. It never invents role baselines or missing surfaces. The old `CODEXCLAW_SPAWN_ATTACH=v1` opt-in is gone; V1 `items` remains a manual, strongest channel.) · 2026-07-10
+Status: HISTORICAL since 2026-12-25. The spawn hook, `spawn-wrapper.ts`, `INTENT_ROLE`, `SURFACE_SKILL` and the Stop-driven
+loop described below were removed with the lifecycle hooks (`devlog/_plan/261224_hookless_loop/030_remove_hooks.md`). Nothing
+attaches a skill, a leaf guard or saved settings to a spawn now. The main agent writes the complete packet under
+DISPATCH-PACKET-01 in `plugins/cursorclaw/skills/pabcd/references/delegation.md`. On V2 the packet names the full `SKILL.md`
+path. The rest of this file is the design record up to that date.
+
+Status on 2026-07-10: DESIGN + SHIPPED — **spawn surface status 260710: V1 is codexclaw's default; the model catalog pins sol/terra to V2 and luna to V1, while `features.multi_agent_v2` selects V2 only for fallback models. The surface pins on the first turn.** V2 requires task_name+message and rejects `items`; production builders emit `fork_turns:"none"` plus resolvable message mentions. Historical shape below documents the v1-era evolution. (E5 dispatch builder shipped in L15; lazygap_impl 020 added `INTENT_ROLE`/`routeDispatch` and the E3 spawn PreToolUse hook. When the spawn message is plaintext, the hook normalizes recognized mentions and inlines full SKILL.md bodies on V2-shaped spawns. Native ChatGPT-backend V2 presents ciphertext; the hook checks the Fernet envelope structure and preserves recognized ciphertext byte-for-byte, disclosing omitted hook text to the caller. Only plaintext V2 receives the leaf guard and self-load affordance; metadata-based recursion denial and separate model+effort routing remain active. It never invents role baselines or missing surfaces. The old `CODEXCLAW_SPAWN_ATTACH=v1` opt-in is gone; V1 `items` remains a manual, strongest channel.) · 2026-07-10
 
 > This is the design source of truth for the L14 hardening track. The defect
 > diagnosis with file:line evidence lives in
@@ -21,7 +27,7 @@ Status: DESIGN + SHIPPED — **spawn surface status 260710: V1 is codexclaw's de
 ## The user's target behavior
 
 The surface skills already exist as independent on-demand skills
-(`$codexclaw:cxc-dev-architecture`, `$codexclaw:cxc-search`, ...). The user wants to
+(`$cxc-dev-architecture`, `$cxc-search`, ...). The user wants to
 dispatch a subagent **with that skill attached** — "go investigate per `cxc-search`" —
 so the subagent actually loads the discipline instead of being told about it in prose.
 
@@ -31,8 +37,9 @@ so the subagent actually loads the discipline instead of being told about it in 
 
 - Surface skills are split out and on-demand: `cxc-search`, `cxc-dev-architecture`,
   `cxc-dev-backend`, etc. (`plugins/cursorclaw/skills/*/`). Step 1 is done.
-- `spawn-wrapper.ts` builds resolvable message mentions for the production path on both
-  surfaces. V1 callers may manually use `buildSpawnItems`/`SpawnPayload.items` as the
+- `spawn-wrapper.ts` builds V2-shaped payloads with resolvable message mentions. Only
+  the message channel is portable; the full object is not a V1 payload. V1 callers
+  use their live schema and may use `buildSpawnItems` as the
   strongest v1-only channel. `SURFACE_SKILL` and `ROLE_BASE_SKILLS` resolve the exact
   folders the dispatcher requested.
 - The builder (`resolveSpawnPayloadWithSkills`/`routeDispatch`) is the E5 dispatch path:
@@ -44,9 +51,9 @@ so the subagent actually loads the discipline instead of being told about it in 
 
 Net: routing is "split into skills" and its attachment intent is encoded at dispatch only
 when the dispatcher explicitly names the resolved role/surface set. Prefer
-`[$crc-<name>](skill://<abs SKILL.md>)`; use plugin-native
-`$codexclaw:cxc-<name>` when a path is not link-safe. The hook recognizes bare
-`$crc-<name>` only as legacy normalization/dedupe input and rewrites it to a resolvable
+`[$cxc-<name>](skill://<abs SKILL.md>)`; use plugin-native
+`$cxc-cxc-<name>` when a path is not link-safe. The hook recognizes bare
+`$cxc-<name>` only as legacy normalization/dedupe input and rewrites it to a resolvable
 form when the folder is known. It never emits a bare form and never adds a missing skill.
 The same hook applies configured model+effort routing and the leaf-topology guard on both
 surfaces; those responsibilities do not change the dispatcher's skill list.
@@ -81,13 +88,13 @@ The skill-attachment builder is implemented in
   deduped folder set; an explicit folder the caller names (e.g. `search`) wins.
 - `buildSpawnItems(...)` emits one `{type:"skill",name:"cxc-<folder>",path}` per folder
   that exists on disk, then `{type:"text",text:"TASK: ..."}`. Dangling folders are dropped.
-- `resolveSpawnPayloadWithSkills(...)` is the production entry: role prompt, resolvable
+- `resolveSpawnPayloadWithSkills(...)` is the V2-shaped entry: role prompt, resolvable
   skill mentions, and task all ride in `message`; it does not emit `items`.
 
 So the builder can turn "dispatch per `cxc-search`" into a real skill attachment, verified
 by tests (`test/spawn-wrapper.test.ts`, the `L15:` cases). This is **E5** strength and only
-takes effect when the dispatcher routes through the builder: production V1 and V2 payloads
-use the explicit message mention block; a manual V1 caller may choose `items`. The hook can
+takes effect when the dispatcher routes through the builder. V1 callers compose supported
+fields with the message mention block or `buildSpawnItems`; they do not copy the V2 object. The hook can
 repair an emitted mention but cannot replace this routing decision.
 
 ### Hard runtime constraint (codex-rs verified) — REVISED by WP2
@@ -97,28 +104,31 @@ are therefore the production shared channel, but their delivery differs: V1 turn
 spawn message into `UserInput::Text` and parses link/plugin mentions natively; V2 sends
 `InterAgentCommunication`, which upstream excludes from skill collection. The codexclaw
 spawn hook compensates only when the V2 message reaches it as plaintext by inlining full
-SKILL.md bodies for recognized cxc mentions. Native ChatGPT-backend V2 presents encrypted
-ciphertext, so normalization and inlining are safe no-ops there. When no body can be
-inlined, the hook appends a plaintext `[CXC-SKILL-AFFORDANCE]` block telling the child to
-self-load any `$crc-<folder>` / `$codexclaw:cxc-<folder>` mention by reading
-`<skillsDir>/<folder>/SKILL.md`; fork inheritance remains a secondary channel. The native
-V2 hook also reliably prepends the leaf guard and injects configured model/effort fields.
+SKILL.md bodies for recognized cxc mentions. Plaintext V2 without an inlined body
+receives a `[CXC-SKILL-AFFORDANCE]` block asking the child to read
+`<skillsDir>/<folder>/SKILL.md`. Native ChatGPT-backend V2 presents ciphertext;
+the hook recognizes canonical base64url Fernet envelope structure, preserves those
+bytes, and discloses that hook-added skill text, scope instructions and prompt
+overrides were omitted. This is structural recognition, not authentication.
+Malformed prefix-like plaintext still receives normal attachment. Metadata-based
+recursion denial and separate configured model/effort routing remain active.
 
 ### L15.2 follow-up (SHIPPED as WP2, E3 — mention normalization)
 When `message` is plaintext, the spawn PreToolUse hook scans it for known cxc mentions,
 repairs broken links or bare names via `updatedInput`, and appends recognized skill bodies
 on V2-shaped spawns. It never invents a missing message or a missing skill. The preferred output is
-`[$crc-<name>](skill://<abs SKILL.md>)`; when the path is not link-safe, the output is the
-plugin-native `$codexclaw:cxc-<name>` fallback. Bare `$crc-<name>` recognition remains
+`[$cxc-<name>](skill://<abs SKILL.md>)`; when the path is not link-safe, the output is the
+plugin-native `$cxc-cxc-<name>` fallback. Bare `$cxc-<name>` recognition remains
 only as legacy detection/dedupe input, never as an emitted or taught attachment form.
 
 ---
 
 ## Design 14.A — Skill attachment in the spawn payload
 
-The shipped `SpawnPayload` retains an optional manual V1 `items` channel mirroring the
-V1 `spawn_agent` structured input (`type: "skill"` with `name` + `path`,
-`type: "mention"`, or `type: "text"`).
+The shipped `SpawnPayload` is a V2-shaped helper type, with an optional legacy
+`items` slot. It is not the live V1 wire schema. `buildSpawnItems` separately mirrors
+V1 structured input (`type: "skill"` with `name` + `path`, `type: "mention"`, or
+`type: "text"`); V1 callers submit only fields their live schema supports.
 
 ```ts
 export interface SpawnSkillRef {
@@ -127,18 +137,32 @@ export interface SpawnSkillRef {
 }
 
 export interface SpawnPayload {
-  agent_type: "explorer" | "worker" | "architect";
+  agent_type: "explorer" | "worker" | "architect" | "executor";
   message: string;
+  task_name?: string;
+  fork_turns?: "none";
   model?: string;
-  items?: SpawnItem[];   // skill attachments + the task text, when used
+  reasoning_effort?: string;
+  items?: SpawnItem[];   // legacy slot; builders do not emit it
 }
 ```
 
 `buildSpawnItems` composes the strongest manual V1 form: one `skill` item per attached
 `cxc-*` skill, then a trailing `text` item carrying the concrete task. The production
 `resolveSpawnPayloadWithSkills`/`routeDispatch` path instead emits resolvable mentions and
-the task in `message`, which is valid on both surfaces and enables hook inlining on
-plaintext V2 provider/proxy paths.
+the task in `message`. That text channel is portable, but the accompanying
+`agent_type`, `task_name` and `fork_turns` fields require live-schema support.
+
+For architect, an exposed native type remains authoritative. A schema without
+`agent_type` uses a leading `CXC-ROLE: architect` in message/text-items plus the
+dev/dev-architecture skills and explicit read-only constraints. It needs no
+exception approval or registration and makes no native sandbox claim. A typed
+schema missing architect still requires authorized native setup; no explorer or
+reviewer alias is substituted. An architect is consulted only under ARCHITECT-SCOPE-01, after
+the research, and reflects on the plan only when main changed one of its decisions. An
+independent reviewer is always required. The canonical rules live in
+`plugins/cursorclaw/skills/pabcd/references/phase-plan.md` and
+`plugins/cursorclaw/skills/pabcd/references/delegation.md`.
 
 Resolved: the production role prompt, skill mentions, and task stay in `message` as one
 source. Manual V1 `items` remains a separate helper for callers that deliberately choose
@@ -168,7 +192,7 @@ Illustrative default map (STYLE_SAMPLE, not locked):
 |------|-------------------------|
 | explorer | `cxc-dev` + surface (`cxc-dev-architecture` / `cxc-dev-backend` / `cxc-dev-debugging`) |
 | reviewer | `cxc-dev-code-reviewer` + `cxc-dev-security` (risk surfaces) |
-| executor | `cxc-dev` + surface router (`cxc-dev-frontend` / `cxc-dev-backend` / `cxc-dev-testing`) |
+| executor | `cxc-dev` + surface router (`cxc-dev-design` / `cxc-dev-backend` / `cxc-dev-testing`) |
 | any (explicit) | the user-named skill, e.g. `cxc-search`, attached verbatim |
 
 QA dispatch note: `cxc-qa` oracle passes (dual visual/functional review, C3+) are
@@ -206,14 +230,14 @@ the doctrine says route through it."
 `detectTrigger` (`hook.ts:64`) has no `loop`/`HOTL` token, so invoking the loop skill
 arms nothing. Intent: add a loop token that turns on `orchestrationActive` and enters
 the loop contract, OR make the loop skill body emit the concrete
-`cxc orchestrate <phase> --attest` ladder. Also stop claiming "enforced by the Stop
+`crc orchestrate <phase> --attest` ladder. Also stop claiming "enforced by the Stop
 hook" until the arming path exists.
 
 ### 14.2 — Loop never arms because nothing sets the goal
 `handleStop` arming is `orchestrationActive && phase != IDLE` AND `goal == active`.
 codexclaw is read-only on the goal DB. The forward bridge (`GOAL_ACTIVATION_DIRECTIVE`,
 `freeze.ts:124`) is now LIVE as of L14: `runFreeze` emits it when the interview is ready,
-surfaced via the top-level `cxc freeze` command, so the **main session** is instructed to
+surfaced via the top-level `crc freeze` command, so the **main session** is instructed to
 call `create_goal` (objective-only) while codexclaw never writes the DB. Still PLANNED:
 the **reverse** path — a goal-active branch that auto-arms `orchestrationActive` so
 "set a goal -> loop runs" holds without a separate orchestrate trigger. The user's mental
@@ -224,7 +248,7 @@ Routing table wording is weak prose and (until the 2026-07-05 implicit expansion
 which added six metadata rows, not router bodies) only `cxc-dev` was implicit-visible;
 `dev-*` routers remain implicit-off today. Intent:
 strengthen the routing table to STRICT ("MUST read the matching `dev-*` SKILL.md before
-writing in that surface"), and let the `$crc-dev` directive enumerate the exact surface
+writing in that surface"), and let the `$cxc-dev` directive enumerate the exact surface
 skills to attach. Design 14.A/14.B make this concrete for the **subagent** path; the
 main-agent path is the same routing map surfaced as a directive.
 

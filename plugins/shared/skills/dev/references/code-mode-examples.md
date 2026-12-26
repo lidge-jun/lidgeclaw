@@ -1,5 +1,7 @@
 # Code Mode examples
 
+On Claude Code, Cursor or ZCode, translate tool names with the [Host map](host-map.md).
+
 Use only with the matching live executor/tool contract. Submit only the JavaScript
 contents of each fence, without backticks, a language label, or JSON quoting.
 These are task-local patterns, not new

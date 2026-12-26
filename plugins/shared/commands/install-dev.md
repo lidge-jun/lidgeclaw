@@ -1,12 +1,11 @@
 ---
 name: install-dev
-description: Dogfood-install this cursorclaw checkout into Cursor for local development
+description: Install this lidgeclaw checkout into Cursor, ZCode or Claude Code for local development
 ---
 
-# Install cursorclaw (dev)
+# install-dev
 
-1. Confirm workspace root is the cursorclaw repo.
-2. In Cursor: **Customize → Plugins** and add this repository (or load `plugins/cursorclaw` as a local Cursor plugin).
-3. Restart the agent session so skills/hooks reload.
-4. Verify `sessionStart` prints the cursorclaw banner.
-5. Run `node bin/cursorclaw.mjs status` (or `doctor`) and report what is implemented vs stubbed.
+1. Confirm that the workspace is the lidgeclaw repository.
+2. Ask before you run it, because it changes the user's host settings: `scripts/global-install.sh --target cursor|zcode|claude`.
+3. Start a new agent session.
+4. Run `crc loop status` there and report the output.

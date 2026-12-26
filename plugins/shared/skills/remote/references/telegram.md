@@ -18,21 +18,21 @@ Every mutating API call must include both guard headers or it returns 403:
 ## 1. Start Bridge
 Foreground:
 ```bash
-cxc serve --port 7717 --cwd "$PWD"
+crc serve --port 7717 --cwd "$PWD"
 curl -sS http://127.0.0.1:7717/api/health
 ```
 macOS service: `cd` to the target project first. Install binds the current
 working directory as `--cwd`.
 ```bash
 cd /path/to/project
-cxc service install
-cxc service status
+crc service install
+crc service status
 curl -sS http://127.0.0.1:7717/api/health
 ```
 Service is launchd-only: plist
 `~/Library/LaunchAgents/com.codexclaw.serve.plist`, logs
 `~/.codexclaw/serve.out.log` and `~/.codexclaw/serve.err.log`. There is no
-`cxc serve status`.
+`crc serve status`.
 
 **Linux:** create a `codexclaw-serve` systemd user unit, then run
 `systemctl --user enable --now codexclaw-serve` (or `enable` and `start` separately).

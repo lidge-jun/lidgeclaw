@@ -22,4 +22,4 @@ Local modifications:
 - Extended the `find_src_files` directory skip set with compiled-output dirs
   (`dist`, `build`, `target`, `out`, `coverage`) so maps rank sources, not
   build artifacts.
-- Set argparse `prog="cxc map"` so help text names the real entry point.
+- Set argparse `prog="crc map"` so help text names the real entry point.

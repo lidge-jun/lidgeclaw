@@ -6,20 +6,19 @@ disable-model-invocation: true
 
 # claudeclaw status
 
-Report this list. Do not invent extra surfaces.
+Run `crc --version` and `crc loop status`, then report this list. Do not invent extra surfaces.
 
 Implemented:
 
-- Official Claude Code plugin manifest (`.claude-plugin/plugin.json`)
-- Shared PABCD skills via `plugins/shared/skills/` (namespaced `/claudeclaw:<name>`)
-- Shared Markdown agents and commands
-- Unique `/claudeclaw:status` skill
-- PascalCase hooks → `hooks/claude-bridge.mjs` (SessionStart, UserPromptSubmit, Pre/PostToolUse, PreCompact, Stop, SubagentStop)
+- Shared skills with the codexclaw names. Claude Code lists them by folder, for example `/claudeclaw:loop`. `/claudeclaw:cxc-loop` works too
+- Agents `claudeclaw:explorer`, `claudeclaw:reviewer`, `claudeclaw:executor` and `claudeclaw:architect`
+- Commands `doctor`, `install-dev`, `interview`, `map`, `orchestrate` and `status`
+- `crc` on the Bash PATH while the plugin is enabled. It takes the session from `CLAUDE_CODE_SESSION_ID`
 - Project state under `.codexclaw/`
-- Local marketplace install (`claudeclaw@lidgeclaw`)
 
 Not in this plugin:
 
-- aside-jun (user skill at `~/.claude/skills/aside-jun`, not a plugin)
+- Lifecycle hooks. Nothing blocks a tool call, adds context or continues a loop by itself
+- Automatic continuation. Only the user can start it, with Claude Code's own `/goal`
+- Search over Claude Code transcripts. `crc chat search` reads Codex history
 - Codex `.toml` agent files
-- A second copy of skills under `~/.claude/skills/`

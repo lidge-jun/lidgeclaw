@@ -1,151 +1,70 @@
 ---
-name: loop
-description: "Use for scoped PABCD completion loops. Bare cxc-loop means HOTL; explicit explanation, interview, plan-only, read-only, or HITL limits win. Triggers: cxc-loop, continue until done, HOTL, repeated PABCD, 루프 돌려, 끝까지 해줘, docs-first."
+name: cxc-loop
+description: "Use for PABCD completion loops. Triggers: cxc-loop, continue until done, HOTL, repeated PABCD, 루프 돌려, 끝까지 해줘, docs-first."
 metadata:
   short-description: "Agent-led scoped completion with durable plans and evidence."
 ---
 
-# loop — Scoped completion
+# cxc-loop — Scoped completion
 
 ## Intent before activation
 
-Apply the current request's authority before choosing a mode:
+Bare operative cxc-loop means scoped HOTL; explicit HITL keeps human P/A/B pauses. Loading, explanation and review activate nothing. Explicit limits win. HOTL adds persistence, never permissions; report missing authority.
 
-- An explanation, review, or quoted mention of loop is not an execution request.
-  Do not create a goal, mutate the FSM, or start implementation merely to explain it.
-- Explicit interview-only, plan-only, read-only, no-writes, no-commits, no-goal,
-  no-FSM, no-tests, and no-delegation limits take precedence when actually stated.
-  Do only the authorized work. A plan-only
-  request is not permission for A/B/C/D; an interview is not permission to leave I.
-- An operative bare loop request means HOTL completion of all plans within the
-  agreed objective. An explicit HITL request instead preserves human P/A/B pauses.
-  Ordinary development requests do not become HOTL because this skill was loaded.
-- HOTL changes persistence, not permissions. It does not authorize unrelated work,
-  push, merge, release, deployment, installation, destructive actions, or new access.
-  If missing intent or authority prevents progress, report it; do not silently
-  enlarge the scope. Do not enter Interview while a host goal is active.
+A leaf follows its packet, owns no goal/FSM and needs a grant to spawn. Dispatched tasks own their goal/FSM within their packet's grant. Before dispatch, read [Dispatch surfaces](../pabcd/references/dispatch-surfaces.md) (DISPATCH-SURFACE-01).
 
-Only the main session owns host goals and PABCD transitions. A delegated task
-follows its packet; loading loop never authorizes a leaf to start a goal or spawn.
-Follow the live host tool contracts, including goal creation and blocked-status
-conditions. A plugin hook accepting a call is not proof that the call is authorized.
+Use [cxc-dev](../dev/SKILL.md) for safety, proof, complete selected reads, peer contact, async questions and installed-skill discovery. Select owners by task/class/risk/phase; preserve explicit-only and leaf-safe restrictions and resolve missing mandatory references before work.
 
-Keep this goal's work local; do not send unsolicited progress or completion notices
-to other tasks. Peer contact is limited to explicit user requests or necessary confirmed
-blocking CI/merge collision coordination, subject to host permissions and wake
-checks. An incoming peer question is not a new loop request or permission to resume an old
-goal. Follow [peer collaboration](../dev/references/peer-collaboration.md) for
-question-only wakes and independent task authority; apply this loop only to work
-the user actually authorized.
+## First move: research, then plan
 
-For useful mid-work questions, follow [Async user questions](../dev/references/async-questions.md)
-when the tool is exposed and the host permits it. Leave optional questions without
-expecting replies, keep working and incorporate answers if they arrive. An unanswered
-optional question does not block completion. Interview retains its existing goal
-restrictions; async is not a workaround for a denied question or missing approval.
+After entry, open P. Before any architect call, plan or code edit:
 
-## Select the smallest sufficient reading path
+1. Read the code. Write the open questions that could change the plan.
+2. Send at least two read-only lanes together: best practice with alternatives, and failure reports or counter-evidence. The loop request covers them. Use low-cost `explorer` subagents, or Aside in the background for signed-in pages and wide surveys:
 
-The agent selects owners from the task, work class, risk, and current phase.
-Read each selected SKILL.md completely; then read only references whose conditions
-apply. Resolve relative links from this skill's directory, not the working directory.
-Keep read batches within the active tool's output limits.
-If output is truncated, recover the missing content before the governed
-action; command exit0 is not a complete read. Reuse content still present in context; after context
-loss reload the applicable owner, not the whole skill family.
-If a selected file's output is truncated, re-read that file separately. Do not
-guess missing ranges from an elision marker. If it cannot fit one result, use
-numbered, contiguous, non-overlapping chunks through EOF and verify no gaps.
-Do not recursively load every linked file. A missing mandatory reference is a
-preflight failure: resolve it or report the limitation before the governed action.
+   ```sh
+   DIR="$HOME/.cache/codexclaw/lanes/<slug>-1" # holds your lane.prompt.txt
+   aside exec --json --timeout 10m "$(cat "$DIR/lane.prompt.txt")" > "$DIR/lane.json" 2> "$DIR/lane.log"
+   ```
 
-| Condition | Read before the governed action |
+   Without `aside`, use explorers.
+3. Combine the answers, compare at least two options, record the lanes, then write the plan.
+
+[Research gate](../pabcd/references/research-gate.md) owns briefs and the P>A record (RESEARCH-GATE-01). A revertible fix with no outside facts and a known pattern or cause skips this in one sentence.
+
+## Read before the action
+
+| Action | Owner |
 |---|---|
-| Development or governed review | [dev](../dev/SKILL.md), then its matching surface routers |
-| Tool composition, response projection, or in-context JS computation | [Native execution](../dev/references/native-execution.md); prefer exposed Code Mode, not a forced runtime |
-| Real PABCD work or a PABCD plan | [pabcd](../pabcd/SKILL.md), then only the current phase references it selects |
-| Start/resume HOTL or diagnose its continuation/completion | [Runtime lifecycle](references/runtime-lifecycle.md) |
-| Create, register, amend, or inspect durable goalplan schema/CLI | [Durable goalplan](references/durable-goalplan.md) |
-| Two or more work-phases, including scope discovered later | [Implementation units](../pabcd/references/implementation-units.md) |
-| Repeated failure, reviewer FAIL, or unclear loop archetype | [Loop engineering](../pabcd/references/loop-engineering.md) |
-| Score optimization, plateau, or mechanism comparison | [Optimization rules](../pabcd/references/optimization.md) and loop engineering |
-| Deliberate divergence/candidate comparison | [Divergence tiers](references/divergence-tiers.md) |
-| Choosing between a thread and a subagent, or planning parallel lanes | [Dispatch surfaces](../pabcd/references/dispatch-surfaces.md) |
-| Dispatch is authorized and needed | [Delegation](../pabcd/references/delegation.md) |
-| Waiting on dispatched work or long external processes, HITL or HOTL | [Waiting on work](references/waiting.md) |
-
-The installed skill listing and owner routers are the discovery path. crc skill
-search searches external catalogs; it is not the native installed-skill loader.
-Keep explicit-only skills and leaf-safe delivery restrictions intact.
+| PABCD work or planning | [cxc-pabcd](../pabcd/SKILL.md) |
+| Research before a plan | [Research gate](../pabcd/references/research-gate.md) |
+| HOTL entry, resumption or completion diagnosis; `crc loop status`, `crc loop finish` | [Runtime lifecycle](references/runtime-lifecycle.md) |
+| Goalplan schema, CLI or amendment | [Durable goalplan](references/durable-goalplan.md) |
+| Multi-cycle roadmap | [Implementation units](../pabcd/references/implementation-units.md) |
+| Repeated failure, reviewer FAIL or archetype selection | [Loop engineering](../pabcd/references/loop-engineering.md) |
+| Score optimization, plateau or mechanism comparison | [Optimization](../pabcd/references/optimization.md) + loop engineering above |
+| Candidate divergence | [Divergence tiers](references/divergence-tiers.md) |
+| Task dispatch or lane observation | [Lane dispatch](references/lane-dispatch.md) |
+| Authorized subagent dispatch | [Delegation](../pabcd/references/delegation.md) |
+| Waiting on work or external processes | [Waiting](references/waiting.md) |
+| Composition, response projection or in-context computation | [Native execution](../dev/references/native-execution.md) |
 
 ## Execution invariants
 
-- DISPATCH-SURFACE-01 (STRICT): name the surface before fanning work out, because
-  two mechanisms answer to "dispatch" and they are not substitutes. A **subagent**
-  (`spawn_agent`) is a leaf that runs in **this session's own working directory**,
-  with no session state, no goal and no FSM; its edits land in your checkout as
-  your uncommitted changes. A **thread** (`create_thread`) is a separate Codex
-  task with its own goal and PABCD state, and with `environment: worktree` its own
-  checkout — `environment: local` shares the project checkout instead. Work that
-  needs its own branch, checkout, or merge/CI lane is thread work: N parallel lanes
-  means N worktree threads. Spawning N subagents for N branches puts N writers
-  on one HEAD. Concurrent subagents need non-overlapping write scopes and must
-  never run branch-level git operations at the same time. A request for parallel
-  branch or worktree lanes **is** the user request that creating those threads
-  needs — the lanes are the mechanism the work requires, so do not downgrade them
-  onto the shared tree to avoid creating tasks. If the shape is unclear, ask once
-  naming what you would create, then continue.
-  Details and the measured evidence: [Dispatch surfaces](../pabcd/references/dispatch-surfaces.md).
-- ORCH-MANDATE-01 (STRICT): a claimed active loop needs real persisted FSM evidence,
-  not narrated phase names. Read actual session state before entry or re-entry.
-  SESSION-IDENTITY-01 uses your current SessionStart binding, corroborated with
-  `crc session current` when native CODEX_THREAD_ID is available. For a missing,
-  inherited or conflicting line, use `crc session current` then explicit
-  `crc session bind` in the verified native cwd. Never set that environment ID,
-  replay hook JSON or borrow a parent's/history ID. Binding does not verify hooks.
-  If PATH resolves an older development CLI, invoke this installed plugin's
-  `node "<pluginRoot>/bin/cursorclaw.mjs"` for these commands; preserve the development checkout.
-  Phase-control details belong to pabcd.
-- HOTL needs both an ACTIVE host goal and an in-flight PABCD cycle; HITL needs no
-  host goal. If a required capability or binding is absent, report the preflight
-  failure rather than claiming Stop-continuation is armed.
-- One work-phase is one P→A→B→C→D cycle. Do the work and provide each edge's real
-  artifact; state advancement is not proof of work. D closes that cycle to IDLE.
-  Hooks may guard calls or termination; they neither choose nor advance phases.
-- LOOP-CONTINUE-01: read the bound goalplan and ledger after D or context loss.
-  Do not shrink criteria to exit. If in-scope work remains under the active goal,
-  re-enter P. A genuinely new in-scope unit is a P-phase amendment to the same
-  goal (LOOP-UNIT-CHAIN-01), not an excuse to stop or permission for unrelated work.
-- LOOP-CONTINUITY-01: the next P quotes the previous D conclusion and direction;
-  changing that direction requires a reason. Resume from durable evidence, not
-  transcript momentum. Completion follows dev's fresh-proof gate.
-- LOOP-GIT-01 points to dev §5: checkpoint authorized implementation locally;
-  external writes still require explicit permission. For a declared PR stack,
-  read dev references/stacked-prs.md. Planning-only work does not authorize
-  implementation or publication; local documentation checkpoints follow dev
-  scope and git rules.
+- ORCH-MANDATE-01 (STRICT): read persisted state before claiming loop entry/re-entry; binding and edges follow [Phase control](../pabcd/references/phase-control.md) (SESSION-IDENTITY-01).
+- HOTL needs an in-flight cycle and a host goal; HITL needs no goal. Codex: the agent creates the goal and Codex continues it. Claude Code: only the user can type `/goal`, so hand over the line and keep working in this turn. Cursor and ZCode have no goal, so the loop ends with the turn. See [Host map](../dev/references/host-map.md#continuing-a-loop). State is checked only when a `crc` command runs. A failed session check is a preflight failure.
+- Follow cxc-pabcd's one-work-phase/one-cycle invariant; only `crc orchestrate` moves a phase.
+- LOOP-CONTINUE-01 (DEFAULT): at the start of each goal turn, after D and after compaction, run `crc loop status` and follow its next line; preserve criteria and re-enter P while in-scope work remains under the active goal.
+- LOOP-UNIT-CHAIN-01 (DEFAULT): add genuinely new in-scope units through a P amendment to the same goal.
+- LOOP-CONTINUITY-01 (DEFAULT): next P quotes the previous D conclusion and direction, explains any change, and resumes from durable evidence.
+- LOOP-GIT-01 (DEFAULT): before checkpoints or publication, apply cxc-dev's git rules; declared stacks also read [Stacked PRs](../dev/references/stacked-prs.md).
 
 ## Docs-first multi-cycle entry
 
-LOOP-DOCS-FIRST-01 is DEFAULT for multi-cycle loops and STRICT for HOTL.
-Register the goalplan skeleton and make the first work-phase a docs-only roadmap
-PABCD cycle. Its D locks the roadmap; implementation begins in the next cycle.
-Each later work-phase consumes one pre-written decade doc and revalidates it at P.
-If multi-cycle scope is discovered later, the next P first pays the roadmap debt.
-No production patches, deploys, or implementation-complete claims in that cycle.
-A genuine single-cycle task skips this extra cycle; dev's C0/C1 fast-path remains.
+LOOP-DOCS-FIRST-01 (DEFAULT): this entry is STRICT for HOTL. Two or more work-phases start with a goalplan skeleton and docs-only roadmap cycle. D locks the roadmap; implementation starts next cycle. Research once in the roadmap cycle. Later P names the same record and adds to it only when its stale check raises a new question. Later P consumes/revalidates one prewritten decade doc. Scope discovered later pays this debt at next P. No production patches, deploys or implementation-complete claims in the roadmap cycle. Single-cycle work skips it; cxc-dev owns C0/C1 exceptions.
 
-LOOP-READS-PABCD-01 (STRICT): before multi-cycle execution read the implementation
-units reference. loop owns WHEN; pabcd owns DIFFLEVEL-ROADMAP-01,
-PHASE-SPLIT-01, LEXICO-SPLIT-01, and UNIT-RESIDENCE-01. dev owns the C0/C1
-fast-path exception. Neither a skeleton nor empty decade docs satisfy the roadmap.
+LOOP-READS-PABCD-01 (STRICT): before multi-cycle execution read implementation units above for roadmap contents/numbering; skeletons or empty decade docs do not satisfy it.
 
 ## Completion and recovery
 
-Report the real outcome: DONE, NOOP, BLOCKED, UNSAFE, NEEDS_HUMAN, or
-BUDGET_EXHAUSTED. These are report outcomes, not new FSM phases or host goal
-statuses. DONE requires fresh proof of all recorded criteria. Resource exhaustion
-requires an actual stated bound; compaction, a wait timeout, or Stop releasing is
-not success or budget exhaustion. Preserve evidence and continue when appropriate.
-Do not weaken the goalplan to pass GOAL-COMPLETE-GATE-01. For rejection, stagnation,
-or lost arming, read runtime lifecycle; for repeated failures read loop engineering.
+Report DONE, NOOP, BLOCKED, UNSAFE, NEEDS_HUMAN or BUDGET_EXHAUSTED as outcomes, not FSM phases or host goal statuses. DONE requires cxc-dev's fresh proof and a `LOOP DONE` line from `crc loop finish` (GOAL-COMPLETE-GATE-01); never weaken criteria. Exhaustion requires an actual stated bound. Compaction, a wait timeout and an ended turn prove neither success nor exhaustion; preserve evidence and recover through the applicable owner.

@@ -1,6 +1,6 @@
 ---
-name: remote
-description: "MUST USE for messenger-bridge remote setup and channel onboarding — connecting Telegram or Discord to codexclaw, pairing a chat, validating bot tokens, registering agents, webhook mode, and remote-control troubleshooting. The agent performs setup end-to-end; the user only supplies tokens and taps pairing triggers. Triggers: remote, bridge setup, messenger, pairing, connect telegram, connect discord, 텔레그램 연결, 디스코드 연결, 메신저 연결, 봇 연결, 원격, 페어링."
+name: cxc-remote
+description: "Use for Telegram/Discord bridge setup. Triggers: remote, messenger, pairing, tokens, webhooks, 텔레그램 연결, 디스코드 연결, 메신저 연결, 봇 연결, 원격, 페어링."
 metadata:
   last-verified: "2026-07-07"
   short-description: "Agent-run messenger-bridge onboarding ladder: serve -> token -> agent -> pair -> smoke."
@@ -18,7 +18,7 @@ All API calls target the local bridge at `http://127.0.0.1:7717`. Every
 mutating request MUST send BOTH headers, or the server answers 403:
 
 ```bash
--H 'content-type: application/json' -H 'x-cursorclaw-local: 1'
+-H 'content-type: application/json' -H 'x-codexclaw-local: 1'
 ```
 
 ## Ladder (both platforms)
@@ -90,4 +90,4 @@ Human-facing overview: the bridge README (served at
   stores the token as a side effect); teach and use the `/api/agents/*`
   surface.
 - This skill configures the bridge only. Bridge behavior changes (commands,
-  adapters, gates) are `dev` territory, not setup.
+  adapters, gates) are `cxc-dev` territory, not setup.

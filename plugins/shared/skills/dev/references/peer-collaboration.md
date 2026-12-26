@@ -1,5 +1,7 @@
 # Independent peer collaboration
 
+On Claude Code, Cursor or ZCode, translate tool names with the [Host map](host-map.md).
+
 Keep work in the current task by default. Read another task's existing evidence
 when it resolves a specific uncertainty; sending a message is a separate decision.
 This is agent-followed guidance, not a scheduler, permission grant, delivery

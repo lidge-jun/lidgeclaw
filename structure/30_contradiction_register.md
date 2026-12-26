@@ -16,6 +16,11 @@ aliases: [Contradiction Register, codexclaw drift register, structure truth tabl
 > row means making the surfaces agree, then deleting the row or marking it RESOLVED in
 > the same change.
 
+> **Dated record.** The rows below describe the code at the date they name. On 2026-12-25 all lifecycle hooks, `hook.ts`,
+> `goal-gate.ts`, `minds.ts` and `spawn-wrapper.ts` were removed
+> (`devlog/_plan/261224_hookless_loop/030_remove_hooks.md`), so rows that cite them (A1-A6, A7, C1-C3, C7, C8, C11) are closed
+> history. The `checkCounts` gate in C7 is replaced by the inventory check, which requires `"hooks": {}`.
+
 Severity legend: **HIGH** = false capability or false-DONE that misleads execution ·
 **MED** = stale/contradictory status across surfaces · **LOW** = count/label drift.
 
@@ -25,7 +30,7 @@ Severity legend: **HIGH** = false capability or false-DONE that misleads executi
 
 | # | Severity | Claim | Reality |
 | --- | --- | --- | --- |
-| A1 | RESOLVED (L14) | ~~`loop/SKILL.md`, `goalplan/SKILL.md`: Stop re-enters next work-phase `P`~~ | FIXED 2026-06-30: `loop`/`goalplan`/`dev` SKILL now state the AGENT runs `cxc orchestrate P`; `handleStop` only blocks (`hook.ts:391-415`) |
+| A1 | RESOLVED (L14) | ~~`loop/SKILL.md`, `goalplan/SKILL.md`: Stop re-enters next work-phase `P`~~ | FIXED 2026-06-30: `loop`/`goalplan`/`dev` SKILL now state the AGENT runs `crc orchestrate P`; `handleStop` only blocks (`hook.ts:391-415`) |
 | A2 | RESOLVED (L14) | ~~`loop/SKILL.md`: auto-advances `I -> P`~~ | FIXED 2026-06-30: docs state no auto-advance; the agent advances every phase via explicit command |
 | A3 | RESOLVED (L14) | ~~`loop/SKILL.md`: Stop blocks only on "concrete pending work"~~ | FIXED 2026-06-30: loop SKILL now describes the coarse state-signal guard (goal + in-flight + stagnation), not a content check |
 | A4 | RESOLVED (L17) | ~~`interview/SKILL.md:25-32`: `PostToolUse` auto-capture is "planned runtime / until that runtime lands"~~ | FIXED 2026-06-30: `interview/SKILL.md` now carries a "Runtime Status (shipped)" section; `cli.ts:81-90` + `hook.ts:419-439` confirm `post-tool-use` dispatches to `handlePostToolUse` and captures `request_user_input` results |
@@ -46,8 +51,8 @@ hooks do not implement. This is the central L14 honesty gap (`20_pabcd_dispatch_
 | B2 | RESOLVED (L13+L18) | ~~L12 impl DONE vs PLANNED across INDEX/README/roadmap~~ | INDEX L12 = `DONE / DONE`; runtime shipped via 121/122 (interview capture + rescan). 120 doc leading token `DONE` == decision-state; gate-guarded. |
 | B3 | RESOLVED (L13+L18) | ~~L9 impl DONE vs "runtime deferred"~~ | INDEX L9 = `DONE / DONE`; runtime shipped via 091/092/093 (spawn-wrapper/catalog/operator CLI). 090 doc leading token `DONE` == decision-state; impl truth carried by sub-loop docs; gate-guarded. |
 | B4 | RESOLVED (L9.1) | ~~README L9 wrapper "planned" vs 091 DONE~~ | 091 spawn-wrapper shipped+tested; README is user-owned and tracks the two-axis split. Sub-loop doc is authoritative. |
-| B5 | RESOLVED (INDEX fix) | ~~structure/INDEX pre-fix called subagents/provider stubs~~ | INDEX CLI Surface now lists `cxc subagents`/`cxc provider` as live (093 shipped); fixed 2026-06-30. |
-| B6 | RESOLVED (L19 follow-up) | ~~100_L10 doc lists `cxc chat-search` in-scope vs RETIRED~~ | 2026-06-30: added a dated SUPERSEDED-IN-PART banner to 100_L10 pointing at the L13/WP1 retirement; original decision text kept for history; live surface is `structure/INDEX.md`. |
+| B5 | RESOLVED (INDEX fix) | ~~structure/INDEX pre-fix called subagents/provider stubs~~ | INDEX CLI Surface now lists `crc subagents`/`crc provider` as live (093 shipped); fixed 2026-06-30. |
+| B6 | RESOLVED (L19 follow-up) | ~~100_L10 doc lists `crc chat-search` in-scope vs RETIRED~~ | 2026-06-30: added a dated SUPERSEDED-IN-PART banner to 100_L10 pointing at the L13/WP1 retirement; original decision text kept for history; live surface is `structure/INDEX.md`. |
 | B7 | RESOLVED (L19 follow-up) | ~~110_L11 live-command list includes `chat-search`~~ | 2026-06-30: struck through `chat-search` in the 110 command list with a RETIRED (L13/WP1) note. |
 
 Cluster verdict: L9/L11/L12 are the recurring false-DONE trio. The fix is the two-axis
@@ -76,7 +81,7 @@ not the status-token diff (a phrase-scan there false-positives on L9/L12 whose r
 | C2 | RESOLVED (L17) | ~~`minds.ts:2` "5-Mind contradiction dispatcher surface" imported only by `test/minds.test.ts`~~ | FIXED 2026-06-30: `hook.ts:24` imports `MIND_DISPATCH_DIRECTIVE` from `minds.ts`; `interviewDirective()` (`hook.ts:126`) now emits the Mind-dispatch contract into the production Interview directive. Test `hook-continuation.test.ts:115` asserts the directive carries the contract. minds.ts is now on the live hook path (E4 directive). |
 | C3 | DOCUMENTED (L17) | `triage.ts:2` "severity triage + assumption transition" | `triageContradiction`/`autoResolveToAssumption` are pure helpers the main session calls when acting on the Mind-dispatch directive (C2). Reachable-via-directive, not dead: the I-phase directive instructs the agent to triage rescan findings. Not hook-invoked by design (no host triage event); kept as documented helpers per `structure/30` honesty rule. |
 | C4 | DOCUMENTED (L17) | `rescan-coordinator.ts:2` "interactive-interview signal helper" | Same as C3: rescan-coordinator computes the "more interview vs proceed" signal the agent surfaces at the end of a rescan. Reachable-via-directive (the Mind-dispatch contract references the rescan loop), not wired to `handleStop` by design — goal-active suppresses Interview entirely, so a Stop-time rescan would contradict the firewall. Documented helper. |
-| C5 | RESOLVED (L14) | ~~`freeze.ts:124` `GOAL_ACTIVATION_DIRECTIVE` test-only~~ | FIXED 2026-06-30: now emitted by the production path `runFreeze` (`freeze-cli.ts`) when the interview is ready, surfaced via `cxc freeze` (`bin/codexclaw.mjs`) |
+| C5 | RESOLVED (L14) | ~~`freeze.ts:124` `GOAL_ACTIVATION_DIRECTIVE` test-only~~ | FIXED 2026-06-30: now emitted by the production path `runFreeze` (`freeze-cli.ts`) when the interview is ready, surfaced via `crc freeze` (`bin/codexclaw.mjs`) |
 | C6 | LOW | `config-guard/src/cli.ts:18` exports `assertNotRealCodexHome` | imported only by `test/activate.test.ts:9` |
 | C11 | DOCUMENTED (260802) | `hook.ts` `QUESTION_SHAPE_DIRECTIVE` reads as a live question-shape contract | Dead by decision, not by oversight: `rg` finds it only in `test/hook-continuation.test.ts`, never in an emission path. Its content is already injected verbatim by `PHASE_DIRECTIVES.I` ("background + 2-3 concrete options (recommendation FIRST) + one impact/tradeoff sentence per option"), so wiring it would add no instruction, and deleting it would churn a passing test for no behavioral gain. Kept as the standing cautionary example: a constant can carry exactly the right words for months and still never reach the model. WP4 (260802) therefore asserts the interview grounding rules on hook STDOUT rather than on the constant — a reviewer proved by mutation that content-only assertions let the injection wiring be severed silently. See `devlog/_plan/260802_interview_answer_capture/030_directive_discipline.md`. |
 | C7 | RESOLVED (L18) | ~~`structure/INDEX.md` (pre-fix) "manifest wires five hook JSON files" vs `plugin.json:20-26` declares six~~ | FIXED 2026-06-30: INDEX says "six"; **locked** by `gate.mjs checkCounts` (manifest `hooks[]` length == `hooks/*.json` count) with a negative-control test. Drift now fails `npm test`. |

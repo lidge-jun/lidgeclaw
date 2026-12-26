@@ -69,7 +69,7 @@ accessibility.
 **Rule:** Before creating a new function, helper, type, component, constant, route, fixture, or module, search the codebase for an existing owner or equivalent implementation. No new abstraction may be introduced without search evidence. This section does not apply on the dev SKILL.md §0.1 fast path (C0/C1 — no new abstractions are being created).
 
 **Structure map first (DEFAULT — DEV-MAP-FIRST-01):** for C2+ work in unfamiliar territory,
-run `cxc map <dir>` (repo-map skill, tree-sitter + PageRank overview) before deep `rg`
+run `crc map <dir>` (repo-map skill, tree-sitter + PageRank overview) before deep `rg`
 dives; then use `rg`/ast-grep to confirm the narrowed targets. Guidance, not hook-enforced.
 
 **Read before editing (DEV-READ-FIRST-01).** Beyond new-abstraction creation, any C2+ edit to
@@ -109,5 +109,5 @@ environment). Repeated identical failures are friction evidence, not bad luck.
 
 **Repeated-edit-shape rule (DEV-EDIT-SHAPE-01, DEFAULT).** Three same-shaped edits
 in a row (same structural transform on different sites) mean you are hand-running
-a codemod: stop and switch to `$crc-ast-grep` (or a scripted rewrite) so the
+a codemod: stop and switch to `$cxc-ast-grep` (or a scripted rewrite) so the
 remaining sites are transformed deterministically.

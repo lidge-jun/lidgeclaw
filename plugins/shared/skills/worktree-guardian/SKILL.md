@@ -1,14 +1,16 @@
 ---
-name: worktree-guardian
-description: "MUST USE when working inside or renaming Codex-app managed worktrees — hash-named dirs under ~/.cursor/worktrees, detached-HEAD checkouts, thread-bound workspaces. Prevents delete-and-recreate: adopt in place with git switch -c / branch -m; git worktree move only for other inactive worktrees. Triggers: worktree, 워크트리, 워크트리 이름, rename worktree, 새 워크트리, 브랜치랑 워크트리, detached HEAD worktree, ~/.cursor/worktrees."
+name: cxc-worktree-guardian
+description: "Use for Codex-app worktrees. Triggers: worktree, rename worktree, detached HEAD, ~/.codex/worktrees, 워크트리, 워크트리 이름, 새 워크트리, 브랜치랑 워크트리."
 metadata:
   short-description: "Managed-worktree identity safety: never delete/recreate; adopt in place."
 ---
 
 # Worktree Guardian — Codex-app managed worktrees
 
-The Codex desktop app creates one worktree per thread under `$CURSOR_HOME/worktrees/`
-(hash or date-slug slot dirs, e.g. `~/.cursor/worktrees/7627/opencodex`), checked out
+On Claude Code, Cursor or ZCode, translate tool names with the [Host map](../dev/references/host-map.md).
+
+The Codex desktop app creates one worktree per thread under `$CODEX_HOME/worktrees/`
+(hash or date-slug slot dirs, e.g. `~/.codex/worktrees/7627/opencodex`), checked out
 from the selected base branch, usually **detached HEAD**. These sessions look like
 scratch directories but are not: the app binds the thread to that directory.
 
@@ -25,9 +27,8 @@ name the branch in place and tell the user to rename the thread in the app.
 
 ## 2. Managed-worktree facts (WG-FACTS-01)
 
-- Root: `$CURSOR_HOME/worktrees` (default `~/.cursor/worktrees`); the app setting can
-  move it (Settings → Worktrees) — cursorclaw detection then needs
-  `CURSORCLAW_WORKTREE_ROOTS` (WG-LIMIT-01).
+- Root: `$CODEX_HOME/worktrees` (default `~/.codex/worktrees`); the app setting can
+  move it (Settings → Worktrees).
 - Managed worktrees are per-chat disposable; the app retains the latest N (15 by
   default) and **auto-deletes the worktree when the chat is archived** (a snapshot
   is kept for restore). Commit early.
@@ -45,11 +46,14 @@ its own worktree. See [Dispatch surfaces](../pabcd/references/dispatch-surfaces.
 ## 3. Never-list (WG-NEVER-01)
 
 - Never `git worktree remove` or `rm -rf` the session's OWN worktree, slot dir, or
-  any ancestor of cwd — not even to "start clean". cursorclaw's PreToolUse guard
-  (WORKTREE-GUARD-03) denies it; do not try to bypass the deny.
+  any ancestor of cwd — not even to "start clean". Nothing blocks the command, so
+  check the path yourself before every deletion.
 - Never copy the work elsewhere and delete the original — that loses the app
   binding and any uncommitted state you missed.
-- Never delete another slot under `~/.cursor/worktrees` without the user explicitly
+- Never run a git write (commit, merge, rebase, reset, switch, push) in another worktree
+  of the repository than the one the session is bound to. Name the target with
+  `git -C <source> ...`.
+- Never delete another slot under `~/.codex/worktrees` without the user explicitly
   naming that path — another live session may be bound to it.
 
 ## 4. Safe procedures (WG-PROC-*)
@@ -72,33 +76,16 @@ session's cwd (next command: ENOENT) and app rebinding is undocumented — don't
 `git worktree remove <path>` — never `rm -rf`. A directory deleted without
 `git worktree remove` leaves admin state under `.git/worktrees/`; recover with
 `git worktree prune` (dry-run first).
-Automated or bulk cleanup of other worktrees follows `dev-devops`
+Automated or bulk cleanup of other worktrees follows `cxc-dev-devops`
 `references/local-gc.md` (DEVOPS-LOCAL-GC-01); the never-list above still wins.
 
-## 5. Defense-in-depth limits (WG-LIMIT-01)
+## 5. AGENTS.md snippet (WG-AGENTS-01)
 
-- The PreToolUse guard matches literal paths. Pure variable/glob indirection that
-  never mentions the slot path is out of scope — treat the deny as a seatbelt, not
-  a sandbox.
-- Detection covers the default root + `CURSOR_HOME` + `CURSORCLAW_WORKTREE_ROOTS`
-  (path.delimiter-separated). A custom app-side root needs that env.
-
-## 6. Hook interplay (WG-HOOK-01)
-
-- WORKTREE-GUARD-01 (SessionStart): identity block when cwd is managed.
-- WORKTREE-GUARD-02 (UserPromptSubmit): this guidance, once per session, on
-  rename intent.
-- WORKTREE-GUARD-03 (PreToolUse, `^Bash$`): deterministic deny of self-worktree
-  deletion — applies to subagent turns too. The deny is intentional; follow §4
-  instead of routing around it.
-
-## 7. AGENTS.md snippet (WG-AGENTS-01)
-
-For repos where cursorclaw hooks are not installed:
+For repos used by agents without this skill:
 
 ```md
 ## Worktree safety
-This session may run inside a Codex-app-managed worktree (~/.cursor/worktrees/<slot>/<repo>).
+This session may run inside a Codex-app-managed worktree (~/.codex/worktrees/<slot>/<repo>).
 Never delete or recreate that directory to "rename" it. Adopt in place:
 `git switch -c <name>` / `git branch -m <name>`, commit early, and ask the user to
 rename the thread in the app. `git worktree move` is for other, inactive worktrees only.

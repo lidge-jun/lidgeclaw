@@ -1,8 +1,8 @@
  # External Skill Catalog — cli-jaw-skills (1st-class source)
  
- Quick-reference catalog for `cxc skill search` / `cxc skill show`. Browse here
+ Quick-reference catalog for `crc skill search` / `crc skill show`. Browse here
  first before running a search — if the skill you need is listed below, load it
- directly with `cxc skill show <id>`.
+ directly with `crc skill show <id>`.
  
  ## Source Priority
  
@@ -18,7 +18,7 @@
  ## cli-jaw Active Skills (installed in cli-jaw runtime)
  
  These are battle-tested and maintained as first-party. When loaded via
- `cxc skill show`, they get the external-skill adapter preamble automatically.
+ `crc skill show`, they get the external-skill adapter preamble automatically.
  
  | Skill | Domain |
  |-------|--------|
@@ -29,12 +29,12 @@
  | `dev-data` | Data pipelines, ETL, SQL optimization, schema evolution |
  | `dev-debugging` | 5-phase root-cause debugging methodology |
  | `dev-devops` | Containers, K8s, CI/CD, IaC, SRE |
- | `dev-frontend` | Frontend/UI implementation, responsive, motion, React/Vue/Svelte |
+ | `dev-design` | Frontend/UI implementation, responsive, motion, React/Vue/Svelte |
  | `dev-pabcd` | cli-jaw PABCD orchestration workflows |
  | `dev-scaffolding` | Project setup, feature scaffolding, structural audits |
  | `dev-security` | XSS, CSRF, auth, OWASP, threat model |
  | `dev-testing` | Unit/integration/E2E/contract tests, TDD, coverage |
- | `dev-uiux-design` | UI/UX direction, design judgment, empty/error states |
+ | `dev-design` | UI/UX direction, design judgment, empty/error states |
  | `browser` | Chrome browser control via CDP |
  | `design` | cli-jaw Design workspace (panel UX, artifact lifecycle) |
  | `desktop-control` | Unified desktop + browser automation |
@@ -57,7 +57,7 @@
  
  ## cli-jaw Reference Skills (available on demand)
  
- Not installed by default. Load with `cxc skill show <id>`.
+ Not installed by default. Load with `crc skill show <id>`.
  
  ### Agent & Automation
  

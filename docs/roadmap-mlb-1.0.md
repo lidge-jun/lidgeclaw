@@ -2,6 +2,9 @@
 
 Parent roadmap: #22
 
+> Dated plan. The hook items (#13, hook baselines and hook reapproval) lost their subject on 2026-12-25, when codexclaw
+> removed every lifecycle hook. See `devlog/_plan/261224_hookless_loop/`.
+
 ## Scorecard
 
 The 20–80 scale treats 50 as a major-league average, 60 as a clear plus tool, 70 as elite, and 80 as category-defining. The resolved baseline is an architectural projection, not a claim that every benchmark has already been run.
@@ -59,7 +62,7 @@ Ordinary tracing-disabled sessions must gain no context or artifact.
 
 ## Phase 1 — Triple-A defense: operations without a second runtime
 
-Make `cxc doctor` the single typed source for plugin/capability/state health. Add fresh install, N-1 upgrade, hook reapproval, schema migration, interrupted recovery, uninstall, re-install, offline, and corrupt-state receipts across supported surfaces.
+Make `crc doctor` the single typed source for plugin/capability/state health. Add fresh install, N-1 upgrade, hook reapproval, schema migration, interrupted recovery, uninstall, re-install, offline, and corrupt-state receipts across supported surfaces.
 
 Do not require a global CLI, daemon, proxy, tmux runtime, or default MCP fleet.
 

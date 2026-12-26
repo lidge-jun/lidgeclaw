@@ -6,8 +6,8 @@ What to emit and where, for surfaces that are not production services.
 
 | Surface | Owner | Example |
 | --- | --- | --- |
-| One-shot CLI | this document | `cxc map`, `cxc doctor` |
-| Long-running local server | process stdout/stderr transport: this document's `LOG-CONSUMER-01`/`LOG-ONCE-01` only. HTTP and request instrumentation: `dev-backend` | `cxc serve` |
+| One-shot CLI | this document | `crc map`, `crc doctor` |
+| Long-running local server | process stdout/stderr transport: this document's `LOG-CONSUMER-01`/`LOG-ONCE-01` only. HTTP and request instrumentation: `dev-backend` | `crc serve` |
 | Production-deployed service | `dev-backend` `references/core/observability.md` (JSON, traceId, OTel conventions) | a deployed API |
 
 Where they overlap on a deployed service, `dev-backend` wins.
@@ -27,7 +27,7 @@ stdout. (`--help` and `--version` are successful output and belong on stdout —
 An expected usage error — a bad flag, bad input — is not error-level *telemetry*, but in a
 CLI it still gets **stderr plus a nonzero exit**. Do not conflate the two ideas.
 
-A long-running local server is outside this rule. `cxc serve` sends its whole injected
+A long-running local server is outside this rule. `crc serve` sends its whole injected
 lifecycle logger to stdout today and that is fine: a server process's stdout is a log
 stream, not pipeline output. Do not apply this rule to it retroactively.
 
@@ -38,7 +38,7 @@ indistinguishable repetition into the same sink for the same consumer. Boundary
 log-and-rethrow that adds context is allowed (`dev-debugging/SKILL.md` explicitly permits
 it).
 
-Worked example — the `cxc serve` adapter-failure path is NOT a violation:
+Worked example — the `crc serve` adapter-failure path is NOT a violation:
 `components/messenger-bridge/src/bridge-controller.ts:191-196` records to the durable
 event log and rethrows; `components/messenger-bridge/src/cli.ts:83-92` tells the operator
 on stderr. Different sink, different consumer.

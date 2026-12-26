@@ -1,12 +1,9 @@
 ---
-name: orchestrate
-description: "DEPRECATED — merged into cxc-pabcd. Use $crc-pabcd for phase control."
+name: cxc-orchestrate
+description: "Deprecated alias. Use cxc-pabcd."
 metadata:
   deprecated: true
   redirect: cxc-pabcd
 ---
 
-# orchestrate (DEPRECATED)
-
-Phase control semantics have been merged into `$crc-pabcd` under
-"Phase Control / Orchestrate". Use `$crc-pabcd` instead.
+Load [cxc-pabcd](../pabcd/SKILL.md).
