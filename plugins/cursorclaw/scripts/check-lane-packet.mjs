@@ -25,9 +25,8 @@
  * holds, 0 when every evaluated lane passes. It is advisory like the rest of this file.
  */
 import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { councilLanes, FIELD_DECLARED, OUTBOUND_LIST_CATEGORIES } from "./lane-council.mjs";
+import { isMain } from "./is-main.mjs";
 
 const text = (v) => typeof v === "string" && v.trim().length > 0;
 const list = (v) => Array.isArray(v) && v.length > 0 && v.every(text);
@@ -251,7 +250,7 @@ function councilText(council) {
 
 // Windows argv carries backslashes, so comparing basenames split on "/" silently decides
 // the CLI was never invoked and the process exits 0 with no output. Compare URLs instead.
-const invoked = process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+const invoked = isMain(import.meta.url);
 if (invoked) {
   const args = process.argv.slice(2);
   try {

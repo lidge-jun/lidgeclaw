@@ -25,7 +25,7 @@
 #   scripts/global-install.sh --status
 set -euo pipefail
 
-REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 PLUGIN_SRC="$REPO_ROOT/plugins/cursorclaw"
 ZCLAW_SRC="$REPO_ROOT/plugins/zclaw"
 CLAUDE_SRC="$REPO_ROOT/plugins/claudeclaw"

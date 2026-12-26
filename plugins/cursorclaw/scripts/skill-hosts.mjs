@@ -16,6 +16,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isMain } from "./is-main.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const NAMES_FILE = "plugins/shared/upstream-skill-names.json";
@@ -114,7 +115,7 @@ export function checkSkillText(repoRoot = REPO_ROOT) {
   return { ok: violations.length === 0, violations };
 }
 
-if (process.argv[1] && realpathSync(resolve(process.argv[1])) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   if (process.argv[2] === "--names") {
     const dir = process.argv[3] ?? join(REPO_ROOT, SKILLS);
     if (!statSync(dir).isDirectory()) throw new Error("not a directory: " + dir);

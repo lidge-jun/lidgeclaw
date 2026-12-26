@@ -18,7 +18,9 @@ import {
   statSync,
 } from "node:fs";
 import { join, dirname, relative, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import { sourceId, writeBuildId } from "../components/build-id.mjs";
+import { isMain } from "./is-main.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pluginRoot = resolve(here, "..");
@@ -158,17 +160,15 @@ function listTsFilesOrJs(dir) {
 
 export async function build() {
   const emitted = {};
+  // Taken first, so a source that changes during the build leaves it marked as old.
+  const id = sourceId(componentsRoot);
   for (const name of COMPONENTS) emitted[name] = compileComponent(name);
+  writeBuildId(id, componentsRoot);
   const errors = await validate();
   return { emitted, errors };
 }
 
-// pathToFileURL rather than a "file://" + path concatenation: on Windows the real
-// URL is file:///D:/..., so the naive form never matches and `npm run build` would
-// exit silently having compiled nothing.
-const isDirect =
-  process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
-if (isDirect) {
+if (isMain(import.meta.url)) {
   const { emitted, errors } = await build();
   const total = Object.values(emitted).reduce((n, a) => n + a.length, 0);
   for (const [name, files] of Object.entries(emitted)) {

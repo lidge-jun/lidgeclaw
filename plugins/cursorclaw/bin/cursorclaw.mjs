@@ -21,6 +21,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildProblem } from "../components/build-id.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const payloadRoot = join(here, "..");
@@ -150,6 +151,11 @@ if (isMain) {
   const component = COMMAND_TABLE[cmd];
   if (!component) {
     console.error(`crc: unknown command '${cmd}'\nRun with --help for usage.`);
+    process.exit(1);
+  }
+  const problem = buildProblem();
+  if (problem) {
+    console.error("crc: " + problem);
     process.exit(1);
   }
   // Component CLI argv contracts (mirror root bin):

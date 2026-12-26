@@ -20,6 +20,7 @@
 import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { join, dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isMain } from "./is-main.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_PLUGIN_ROOT = resolve(HERE, "..");
@@ -208,7 +209,7 @@ export function checkPromptArchitecture({ pluginRoot = DEFAULT_PLUGIN_ROOT, base
   return { ok: violations.length === 0, violations, advice, sizes, definitions: Object.fromEntries([...defs].map(([k, v]) => [k, [...v].sort()])) };
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMain(import.meta.url)) {
   const args = process.argv.slice(2);
   const i = args.indexOf("--plugin-root");
   const pluginRoot = i >= 0 ? resolve(args[i + 1]) : DEFAULT_PLUGIN_ROOT;

@@ -25,6 +25,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { check as inventoryCheck } from "./inventory.mjs";
 import { checkCommandNames, checkSkillNames, checkSkillText } from "./skill-hosts.mjs";
 import { checkPromptArchitecture as promptArchitectureCheck } from "./check-prompt-architecture.mjs";
+import { isMain } from "./is-main.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = join(HERE, "..", "..", "..");
@@ -365,7 +366,7 @@ export function runGate(repoRoot = REPO_ROOT) {
 }
 
 // CLI entry: print violations and exit 1 on any.
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+if (isMain(import.meta.url)) {
   const result = runGate();
   // Warnings print on BOTH paths and never change the exit code (WP1/100).
   const printWarnings = () => {

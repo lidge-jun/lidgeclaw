@@ -32,6 +32,7 @@ import { delimiter, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
+import { buildProblem } from "../plugins/cursorclaw/components/build-id.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const configGuardCli = join(
@@ -195,24 +196,34 @@ export function commandInvocation(command, args, platform = process.platform, en
   };
 }
 
+/** Start a compiled component, unless the build does not belong to the sources. */
+function spawnCompiled(argv) {
+  const problem = buildProblem();
+  if (problem) {
+    console.error("crc: " + problem);
+    process.exit(1);
+  }
+  return spawnSync(process.execPath, argv, { stdio: "inherit" });
+}
+
 /**
  * Delegate to the compiled config-guard CLI; returns its exit code.
  * Takes an ARRAY: `config set <key> <value>` has to keep its arguments.
  */
 function runConfigGuard(args) {
-  const res = spawnSync(process.execPath, [configGuardCli, ...args], { stdio: "inherit" });
+  const res = spawnCompiled([configGuardCli, ...args]);
   return typeof res.status === "number" ? res.status : 1;
 }
 
 /** Delegate to the compiled cxc-ops CLI (doctor/reset); returns its exit code. */
 function runCxcOps(args) {
-  const res = spawnSync(process.execPath, [cxcOpsCli, ...args], { stdio: "inherit" });
+  const res = spawnCompiled([cxcOpsCli, ...args]);
   return typeof res.status === "number" ? res.status : 1;
 }
 
 /** Delegate to the compiled pabcd-state CLI. argv: [kind, ...rest]. */
 function runPabcdState(args) {
-  const res = spawnSync(process.execPath, [pabcdStateCli, ...args], { stdio: "inherit" });
+  const res = spawnCompiled([pabcdStateCli, ...args]);
   return typeof res.status === "number" ? res.status : 1;
 }
 
@@ -220,25 +231,25 @@ function runPabcdState(args) {
 function runSubagents(args) {
   const dispatch = args[1] === "dispatch";
   const entry = dispatch ? subagentConfigCli.replace(/cli\.js$/, "fallback-dispatch-cli.js") : subagentConfigCli;
-  const res = spawnSync(process.execPath, [entry, ...(dispatch ? args.slice(2) : args)], { stdio: "inherit" });
+  const res = spawnCompiled([entry, ...(dispatch ? args.slice(2) : args)]);
   return typeof res.status === "number" ? res.status : 1;
 }
 
 /** Delegate to the compiled recall CLI. argv: [kind, "search", ...rest], kind ∈ chat|memory. */
 function runRecall(args) {
-  const res = spawnSync(process.execPath, [recallCli, ...args], { stdio: "inherit" });
+  const res = spawnCompiled([recallCli, ...args]);
   return typeof res.status === "number" ? res.status : 1;
 }
 
 /** Delegate to the compiled skill-search CLI. argv: ["search"|"show", ...rest]. */
 function runSkillSearch(args) {
-  const res = spawnSync(process.execPath, [skillSearchCli, ...args], { stdio: "inherit" });
+  const res = spawnCompiled([skillSearchCli, ...args]);
   return typeof res.status === "number" ? res.status : 1;
 }
 
 /** Delegate to the compiled messenger-bridge CLI. argv: ["serve", ...rest]. */
 function runMessengerBridge(args) {
-  const res = spawnSync(process.execPath, [messengerBridgeCli, ...args], { stdio: "inherit" });
+  const res = spawnCompiled([messengerBridgeCli, ...args]);
   return typeof res.status === "number" ? res.status : 1;
 }
 
@@ -247,13 +258,13 @@ function runBgWake(args) {
   // providerBridgeCli ends in .../components/provider-bridge/dist/cli.js, so two levels
   // up is components/. One was missing here and every root "crc bg" call failed to spawn.
   const cli = join(dirname(providerBridgeCli), "..", "..", "bg-wake", "dist", "cli.js");
-  const res = spawnSync(process.execPath, [cli, ...args], { stdio: "inherit" });
+  const res = spawnCompiled([cli, ...args]);
   return res.status ?? 1;
 }
 
 /** Delegate to the compiled provider-bridge CLI in detect mode (read-only status). */
 function runProvider(args) {
-  const res = spawnSync(process.execPath, [providerBridgeCli, "detect", ...args], { stdio: "inherit" });
+  const res = spawnCompiled([providerBridgeCli, "detect", ...args]);
   return typeof res.status === "number" ? res.status : 1;
 }
 

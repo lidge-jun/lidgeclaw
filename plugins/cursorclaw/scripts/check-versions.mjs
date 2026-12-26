@@ -16,6 +16,7 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isMain } from "./is-main.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PLUGIN_ROOT = resolve(HERE, "..");
@@ -89,7 +90,7 @@ export function checkVersions(releaseVersion, repoRoot = REPO_ROOT, pluginRoot =
   return { ok: violations.length === 0, violations };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+if (isMain(import.meta.url)) {
   const version = process.argv[2];
   if (!version) {
     console.error("usage: check-versions.mjs <release-version>");

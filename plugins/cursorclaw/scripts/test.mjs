@@ -15,7 +15,7 @@ import { globSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { isMain } from "./is-main.mjs";
 
 export function parseShard(value) {
   const m = /^([1-9][0-9]*)\/([1-9][0-9]*)$/.exec(String(value ?? ''));
@@ -97,5 +97,5 @@ function main() {
   } finally { rmSync(home, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) main();
+if (isMain(import.meta.url)) main();
 
