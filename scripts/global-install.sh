@@ -5,9 +5,8 @@
 #   Cursor (--target cursor|all):
 #     1. Plugin copy → ~/.cursor/plugins/local/cursorclaw (rsync -aL flattens shared/)
 #     2. Skills via the plugin only (cleans stale ~/.cursor/skills mirrors)
-#     3. User hooks → ~/.cursor/hooks.json
+#     3. No hooks. Entries of older installs are removed from ~/.cursor/hooks.json
 #     4. Core rule → ~/.cursor/rules/cursorclaw-core.mdc
-#     5. PATH CLI → ~/.local/bin/{crc,cursorclaw,lidgeclaw,lc}
 #   ZCode (--target zcode|all):
 #     1. Marketplace tree → ~/.zcode/cli/plugins/marketplaces/lidgeclaw
 #     2. Register in known_marketplaces.json (directory source)
@@ -16,6 +15,8 @@
 #     1. claude plugin marketplace add <repo>
 #     2. claude plugin install claudeclaw@lidgeclaw -s user
 #     3. Do not mirror skills into ~/.claude/skills
+#   Every target builds the components and installs the CLI:
+#     ~/.local/bin/{crc,cursorclaw,lidgeclaw,lc}
 #
 # Usage:
 #   scripts/global-install.sh
@@ -71,7 +72,7 @@ while [ "$i" -lt "${#ARGS[@]}" ]; do
       echo "repo:    $REPO_ROOT"
       echo "=== cursorclaw (Cursor) ==="
       echo "plugin:  $PLUGIN_DST $([ -d "$PLUGIN_DST" ] && echo OK || echo MISSING)"
-      echo "hooks:   $HOOKS_FILE $([ -f "$HOOKS_FILE" ] && echo OK || echo MISSING)"
+      echo "hooks:   $(node "$REPO_ROOT/scripts/clean-cursor-hooks.mjs" "$HOOKS_FILE" --check || true)"
       echo "skills:  plugin-scoped under $PLUGIN_DST/skills (no user-skill mirror)"
       echo "rule:    $RULES_DST/cursorclaw-core.mdc $([ -f "$RULES_DST/cursorclaw-core.mdc" ] && echo OK || echo MISSING)"
       echo "crc:     $BIN_DIR/crc $([ -x "$BIN_DIR/crc" ] && echo OK || echo MISSING)"
@@ -106,11 +107,29 @@ PY
   i=$((i + 1))
 done
 
+build_components() {
+  [ "$BUILD" = 1 ] || return 0
+  echo "[lidgeclaw] building components…"
+  node "$PLUGIN_SRC/scripts/build.mjs"
+}
+
+install_cli() {
+  echo "[lidgeclaw] installing CLI → $BIN_DIR"
+  mkdir -p "$BIN_DIR"
+  local name
+  for name in cursorclaw crc lidgeclaw lc; do
+    cat > "$BIN_DIR/$name" <<EOF
+#!/usr/bin/env bash
+exec node "$REPO_ROOT/bin/cursorclaw.mjs" "\$@"
+EOF
+    chmod +x "$BIN_DIR/$name"
+  done
+}
+
 install_cursor() {
-  if [ "$BUILD" = 1 ]; then
-    echo "[lidgeclaw/cursorclaw] building components…"
-    node "$PLUGIN_SRC/scripts/build.mjs"
-  fi
+  # Before the old plugin copy goes away, so that no hook points at a missing file.
+  echo "[lidgeclaw/cursorclaw] removing hooks of older installs from $HOOKS_FILE"
+  node "$REPO_ROOT/scripts/clean-cursor-hooks.mjs" "$HOOKS_FILE"
 
   echo "[lidgeclaw/cursorclaw] installing plugin copy → $PLUGIN_DST"
   mkdir -p "$(dirname "$PLUGIN_DST")"
@@ -121,12 +140,7 @@ install_cursor() {
     --exclude 'gui/node_modules' \
     --exclude 'gui/dist' \
     --exclude '.DS_Store' \
-    --exclude 'codex-legacy' \
     "$PLUGIN_SRC/" "$PLUGIN_DST/"
-  if [ -d "$PLUGIN_SRC/hooks/codex-legacy" ]; then
-    mkdir -p "$PLUGIN_DST/hooks"
-    rsync -a "$PLUGIN_SRC/hooks/codex-legacy/" "$PLUGIN_DST/hooks/codex-legacy/"
-  fi
 
   echo "[lidgeclaw/cursorclaw] skills stay plugin-scoped (no ~/.cursor/skills mirror)"
   # Remove stale mirrors from older installs that caused duplicate skill discovery.
@@ -149,61 +163,6 @@ install_cursor() {
   mkdir -p "$RULES_DST"
   cp "$PLUGIN_DST/rules/cursorclaw-core.mdc" "$RULES_DST/cursorclaw-core.mdc"
 
-  BRIDGE="$PLUGIN_DST/scripts/cursor-bridge.mjs"
-  chmod +x "$BRIDGE" "$PLUGIN_DST/scripts/"*.sh 2>/dev/null || true
-
-  echo "[lidgeclaw/cursorclaw] writing user hooks → $HOOKS_FILE"
-  if [ -f "$HOOKS_FILE" ] && ! grep -q 'cursor-bridge.mjs' "$HOOKS_FILE" 2>/dev/null; then
-    cp "$HOOKS_FILE" "$HOOKS_FILE.pre-cursorclaw.bak"
-    echo "[lidgeclaw/cursorclaw] backed up previous hooks to $HOOKS_FILE.pre-cursorclaw.bak"
-  fi
-
-  python3 - "$HOOKS_FILE" "$BRIDGE" <<'PY'
-import json, sys
-from pathlib import Path
-hooks_path = Path(sys.argv[1])
-bridge = sys.argv[2]
-entry = {
-  "version": 1,
-  "hooks": {
-    "sessionStart": [{"command": f"node {bridge} session-start", "timeout": 30}],
-    "beforeSubmitPrompt": [{"command": f"node {bridge} beforeSubmitPrompt", "timeout": 20}],
-    "preToolUse": [{"command": f"node {bridge} preToolUse", "timeout": 20}],
-    "postToolUse": [{"command": f"node {bridge} postToolUse", "timeout": 20}],
-    "preCompact": [{"command": f"node {bridge} preCompact", "timeout": 20}],
-    "stop": [{"command": f"node {bridge} stop", "timeout": 20, "loop_limit": 8}],
-    "subagentStop": [{"command": f"node {bridge} subagentStop", "timeout": 20, "loop_limit": 8}],
-  },
-}
-if hooks_path.exists():
-  try:
-    prior = json.loads(hooks_path.read_text())
-  except Exception:
-    prior = {"version": 1, "hooks": {}}
-  hooks = prior.get("hooks") if isinstance(prior.get("hooks"), dict) else {}
-  for ev, arr in entry["hooks"].items():
-    existing = hooks.get(ev) if isinstance(hooks.get(ev), list) else []
-    existing = [h for h in existing if "cursor-bridge.mjs" not in str(h.get("command", ""))]
-    hooks[ev] = existing + arr
-  prior["version"] = 1
-  prior["hooks"] = hooks
-  hooks_path.write_text(json.dumps(prior, indent=2) + "\n")
-else:
-  hooks_path.write_text(json.dumps(entry, indent=2) + "\n")
-print("hooks written")
-PY
-
-  echo "[lidgeclaw] installing CLI → $BIN_DIR"
-  mkdir -p "$BIN_DIR"
-  ROOT_CLI="$REPO_ROOT/bin/cursorclaw.mjs"
-  for name in cursorclaw crc lidgeclaw lc; do
-    cat > "$BIN_DIR/$name" <<EOF
-#!/usr/bin/env bash
-exec node "$ROOT_CLI" "\$@"
-EOF
-    chmod +x "$BIN_DIR/$name"
-  done
-
   mkdir -p "$HOME/.codexclaw" "$HOME/.lidgeclaw"
   python3 - <<PY
 import json, time
@@ -214,7 +173,6 @@ stamp = {
   "installedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
   "repoRoot": "$REPO_ROOT",
   "pluginDst": "$PLUGIN_DST",
-  "bridge": "$BRIDGE",
   "version": json.loads(Path("$PLUGIN_DST/.cursor-plugin/plugin.json").read_text())["version"],
 }
 Path("$HOME/.codexclaw/install.json").write_text(json.dumps(stamp, indent=2) + "\n")
@@ -307,7 +265,7 @@ PY
 
   echo "[lidgeclaw/zclaw] ZCode marketplace staged."
   echo "  Open ZCode → Settings → Plugins → enable/install zclaw from marketplace 'lidgeclaw' if needed."
-  echo "  Restart the ZCode agent session so skills/hooks reload."
+  echo "  Restart the ZCode agent session so the skills reload."
 }
 
 install_claude() {
@@ -351,6 +309,8 @@ PY
   echo "  Try: /claudeclaw:status"
 }
 
+build_components
+install_cli
 case "$TARGET" in
   cursor) install_cursor ;;
   zcode) install_zcode ;;
