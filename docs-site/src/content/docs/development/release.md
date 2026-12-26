@@ -20,27 +20,68 @@ Release workflow.
    `node plugins/cursorclaw/scripts/inventory.mjs --write --tests <n>`. Take `<n>`
    from the `tests` line of a real run, not `pass` - CI skips the repo-map live
    smoke, so `pass` is environment-dependent while `tests` is not.
-4. Open the promotion PR from `dev` to `main` and merge it once checks are green.
-5. Run the Release workflow against `main`.
+   Pull request and `dev` CI let the badge lag: it fails only when the badge claims
+   more tests than ran, and otherwise prints this exact command as a notice. The
+   release gate compares exactly, so the release commit is where the badge catches up.
+4. Confirm `dev` is protected from deletion **before** merging the promotion PR:
+
+   ```sh
+   gh api repos/lidge-jun/codexclaw/rules/branches/dev
+   ```
+
+   It must list an enforced `deletion` rule. The repository has
+   `delete_branch_on_merge` enabled, so an unprotected `dev` is deleted by GitHub the
+   moment the promotion merges, and the next cycle has no integration branch to target.
+   The `protect-dev` ruleset exists for exactly this and is deliberately narrow: it
+   carries the deletion rule only, so ordinary merged-feature cleanup keeps working and
+   `protect-main`'s unrelated status-check requirements are not imposed on `dev`.
+5. Open the promotion PR from `dev` to `main` and merge it once checks are green.
+   Then immediately re-read `gh api repos/lidge-jun/codexclaw/branches/dev`. The merge
+   is the only moment the protection is actually exercised, so this is the one check
+   that cannot be done in advance.
+6. Run the Release workflow against `main`. **Merging does not start it.** The workflow
+   triggers only on `workflow_dispatch` or a `v*` tag push, and the dispatch inputs
+   `version` and `expected_sha` are both required — `expected_sha` fails the run if
+   `main` moved after you audited it:
+
+   ```sh
+   gh workflow run release.yml --repo lidge-jun/codexclaw --ref main \
+     -f version=<version> -f expected_sha=<main SHA> -f prerelease=false -f dry_run=true
+   ```
+
+   Dispatch with `dry_run=true` first. The gate runs without publishing, which is the
+   cheapest way to find a missing receipt. Then repeat with `dry_run=false` and read
+   that dispatch's own run conclusion — not the newest run in the list.
+
+   You can dispatch right after the merge. The run waits for CI and Packed install
+   lifecycle on that SHA and prints their status every minute. It allows 10 minutes for
+   the runs to appear and 150 minutes for them to finish. Pull request runs on the same SHA
+   do not count. Right before publishing, the run reads the tag from origin again and stops
+   if it moved, was deleted, or appeared during a dispatch. Releases run one at a time, so a
+   waiting run holds back the next one.
 
 ## What the gate actually checks
 
-`cxc release verify` fails closed. It wants the exact-SHA conclusions of the other
+`crc release verify` fails closed. It wants the exact-SHA conclusions of the other
 workflows, a suite measured in the same run, the inventory hash the docs were
 generated from, and the packed-install lifecycle. It is worth trusting: during the
 0.2.7 campaign it refused three times, and every refusal was a real mismatch rather
 than gate noise.
 
-The two you will meet most often:
+The mismatch you will meet most often:
 
 ```
-- platform-ci is missing
 - published tests=1901 but the measured suite reported 1924
 ```
 
-The first means the other workflows have not finished on this SHA. The second means
-step 3 was skipped or the count moved after it - adding tests during a release cycle
-is normal, so re-measure and regenerate rather than editing the badge by hand.
+It means step 3 was skipped or the count moved after it - adding tests during a release
+cycle is normal, so re-measure and regenerate rather than editing the badge by hand.
+
+CI and Packed install lifecycle are checked before the gate, in the "Exact-head CI
+conclusions" step. It stops the release when either one fails, is cancelled or is skipped,
+when no run appears within 10 minutes, when either is still unfinished after 150 minutes, or
+when the GitHub API fails five times in a row. The error names the reason. Fix or rerun
+the workflow, wait for it to pass on the same SHA, then dispatch the release again.
 
 ## Two traps worth knowing before you hit them
 

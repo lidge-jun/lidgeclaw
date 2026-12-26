@@ -2,224 +2,202 @@
   "schemaVersion": 1,
   "plugin": {
     "name": "cursorclaw",
-    "manifestVersion": "0.2.0",
+    "manifestVersion": "0.3.0",
     "packageVersion": "0.3.0"
   },
   "skills": [
     {
       "folder": "ast-grep",
-      "name": "ast-grep"
+      "name": "cxc-ast-grep"
     },
     {
       "folder": "dev",
-      "name": "dev"
+      "name": "cxc-dev"
     },
     {
       "folder": "dev-architecture",
-      "name": "dev-architecture"
+      "name": "cxc-dev-architecture"
     },
     {
       "folder": "dev-backend",
-      "name": "dev-backend"
+      "name": "cxc-dev-backend"
     },
     {
       "folder": "dev-code-reviewer",
-      "name": "dev-code-reviewer"
+      "name": "cxc-dev-code-reviewer"
     },
     {
       "folder": "dev-data",
-      "name": "dev-data"
+      "name": "cxc-dev-data"
     },
     {
       "folder": "dev-debugging",
-      "name": "dev-debugging"
+      "name": "cxc-dev-debugging"
+    },
+    {
+      "folder": "dev-design",
+      "name": "cxc-dev-design"
     },
     {
       "folder": "dev-devops",
-      "name": "dev-devops"
+      "name": "cxc-dev-devops"
     },
     {
       "folder": "dev-diagram-viewer",
-      "name": "dev-diagram-viewer"
+      "name": "cxc-dev-diagram-viewer"
     },
     {
       "folder": "dev-frontend",
-      "name": "dev-frontend"
+      "name": "cxc-dev-frontend"
     },
     {
       "folder": "dev-scaffolding",
-      "name": "dev-scaffolding"
+      "name": "cxc-dev-scaffolding"
     },
     {
       "folder": "dev-security",
-      "name": "dev-security"
+      "name": "cxc-dev-security"
     },
     {
       "folder": "dev-testing",
-      "name": "dev-testing"
+      "name": "cxc-dev-testing"
     },
     {
       "folder": "dev-uiux-design",
-      "name": "dev-uiux-design"
+      "name": "cxc-dev-uiux-design"
     },
     {
       "folder": "dev-visualizer",
-      "name": "dev-visualizer"
+      "name": "cxc-dev-visualizer"
     },
     {
       "folder": "goalplan",
-      "name": "goalplan"
+      "name": "cxc-goalplan"
     },
     {
       "folder": "interview",
-      "name": "interview"
+      "name": "cxc-interview"
     },
     {
       "folder": "kwrite",
-      "name": "kwrite"
+      "name": "cxc-kwrite"
     },
     {
       "folder": "loop",
-      "name": "loop"
+      "name": "cxc-loop"
     },
     {
       "folder": "lunasearch",
-      "name": "lunasearch"
+      "name": "cxc-lunasearch"
     },
     {
       "folder": "orchestrate",
-      "name": "orchestrate"
+      "name": "cxc-orchestrate"
     },
     {
       "folder": "pabcd",
-      "name": "pabcd"
+      "name": "cxc-pabcd"
     },
     {
       "folder": "qa",
-      "name": "qa"
+      "name": "cxc-qa"
     },
     {
       "folder": "recall",
-      "name": "recall"
+      "name": "cxc-recall"
     },
     {
       "folder": "remote",
-      "name": "remote"
+      "name": "cxc-remote"
     },
     {
       "folder": "repo-map",
-      "name": "repo-map"
+      "name": "cxc-repo-map"
     },
     {
       "folder": "search",
-      "name": "search"
+      "name": "cxc-search"
     },
     {
       "folder": "skill-hub",
-      "name": "skill-hub"
+      "name": "cxc-skill-hub"
     },
     {
       "folder": "worktree-guardian",
-      "name": "worktree-guardian"
+      "name": "cxc-worktree-guardian"
     }
   ],
-  "hooks": [
-    {
-      "file": "hooks.json",
-      "event": "beforeSubmitPrompt",
-      "component": "cursor-bridge",
-      "matcher": null
-    },
-    {
-      "file": "hooks.json",
-      "event": "postToolUse",
-      "component": "cursor-bridge",
-      "matcher": null
-    },
-    {
-      "file": "hooks.json",
-      "event": "preCompact",
-      "component": "cursor-bridge",
-      "matcher": null
-    },
-    {
-      "file": "hooks.json",
-      "event": "preToolUse",
-      "component": "cursor-bridge",
-      "matcher": null
-    },
-    {
-      "file": "hooks.json",
-      "event": "sessionStart",
-      "component": "cursor-bridge",
-      "matcher": null
-    },
-    {
-      "file": "hooks.json",
-      "event": "stop",
-      "component": "cursor-bridge",
-      "matcher": null
-    },
-    {
-      "file": "hooks.json",
-      "event": "subagentStop",
-      "component": "cursor-bridge",
-      "matcher": null
-    }
+  "scripts": [
+    "skills/dev-design/scripts/copy-lint.mjs",
+    "skills/dev-design/scripts/lint-core.mjs",
+    "skills/dev-design/scripts/seo-lint.mjs",
+    "skills/dev-design/scripts/ui-lint.mjs",
+    "skills/dev-devops/scripts/nested/new.mjs",
+    "skills/dev-devops/scripts/verify-lipo-command.mjs",
+    "skills/dev-visualizer/scripts/exhibit-contract.mjs",
+    "skills/dev-visualizer/scripts/export-paged-report.mjs",
+    "skills/dev-visualizer/scripts/look.mjs",
+    "skills/dev-visualizer/scripts/quality-gate.mjs",
+    "skills/dev-visualizer/scripts/report-contract.mjs",
+    "skills/dev-visualizer/scripts/report-intake.mjs",
+    "skills/dev-visualizer/scripts/report-locale.mjs",
+    "skills/dev-visualizer/scripts/research-adapter.mjs",
+    "skills/qa/scripts/validate-evidence.mjs"
   ],
+  "hooks": [],
   "components": [
     {
       "folder": "bg-wake",
       "packageName": "@codexclaw/bg-wake",
-      "version": "0.2.25",
+      "version": "0.3.0",
       "hasTests": true
     },
     {
       "folder": "config-guard",
       "packageName": "@codexclaw/config-guard",
-      "version": "0.2.25",
+      "version": "0.3.0",
       "hasTests": true
     },
     {
       "folder": "cxc-ops",
       "packageName": "@codexclaw/cxc-ops",
-      "version": "0.2.25",
+      "version": "0.3.0",
       "hasTests": true
     },
     {
       "folder": "messenger-bridge",
       "packageName": "@codexclaw/messenger-bridge",
-      "version": "0.2.25",
+      "version": "0.3.0",
       "hasTests": true
     },
     {
       "folder": "pabcd-state",
       "packageName": "@codexclaw/pabcd-state",
-      "version": "0.2.25",
+      "version": "0.3.0",
       "hasTests": true
     },
     {
       "folder": "provider-bridge",
       "packageName": "@codexclaw/provider-bridge",
-      "version": "0.2.25",
+      "version": "0.3.0",
       "hasTests": true
     },
     {
       "folder": "recall",
       "packageName": "@codexclaw/recall",
-      "version": "0.2.25",
+      "version": "0.3.0",
       "hasTests": true
     },
     {
       "folder": "skill-search",
       "packageName": "@codexclaw/skill-search",
-      "version": "0.2.25",
+      "version": "0.3.0",
       "hasTests": true
     },
     {
       "folder": "subagent-config",
       "packageName": "@codexclaw/subagent-config",
-      "version": "0.2.25",
+      "version": "0.3.0",
       "hasTests": true
     }
   ]

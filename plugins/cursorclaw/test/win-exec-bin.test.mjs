@@ -111,7 +111,7 @@ test("a command carrying a path separator is not PATH-resolved", () => {
   assert.equal(resolveWindowsCommand("./local.exe", { PATH: "C:\\bin" }), "./local.exe");
 });
 
-test("cxc gui spawns npm through the resolver and names the failure it hit", () => {
+test("crc gui spawns npm through the resolver and names the failure it hit", () => {
   const src = readFileSync(join(repoRoot, "bin", "codexclaw.mjs"), "utf8");
   const gui = src.slice(src.indexOf('case "gui"'), src.indexOf('case "chat"'));
   // Comment lines mention shell:true to explain the ban; assert against code only.
@@ -128,7 +128,7 @@ test("cxc gui spawns npm through the resolver and names the failure it hit", () 
   assert.match(gui, /not found on PATH/);
 });
 
-test("cxc gui exits with a named reason, never a bare 1, when npm cannot be launched", () => {
+test("crc gui exits with a named reason, never a bare 1, when npm cannot be launched", () => {
   // A scrubbed PATH makes npm genuinely unresolvable, which drives the launch-failure
   // branch without ever starting a Vite dev server.
   const res = spawnSync(process.execPath, [join(repoRoot, "bin", "codexclaw.mjs"), "gui"], {

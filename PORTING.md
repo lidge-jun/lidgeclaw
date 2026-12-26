@@ -1,90 +1,108 @@
-# Porting map — codexclaw → lidgeclaw
+# Porting map: codexclaw to lidgeclaw
 
-Upstream pin: see `UPSTREAM.lock`.
+lidgeclaw follows codexclaw v0.3.0. The commit is in `UPSTREAM.lock`.
 
-Umbrella: **lidgeclaw** hosts **cursorclaw** (Cursor), **zclaw** (ZCode), and **claudeclaw** (Claude Code). Shareable Markdown lives in `plugins/shared/`; each host is a thin shell.
+| Plugin | Host | Folder |
+|---|---|---|
+| claudeclaw | Claude Code | `plugins/claudeclaw/` |
+| cursorclaw | Cursor | `plugins/cursorclaw/` |
+| zclaw | ZCode | `plugins/zclaw/` |
 
-## Goal
+## What is shared
 
-Ship the **same** development discipline on Cursor, ZCode, and Claude Code that codexclaw ships on Codex: every skill, hook pipelines where the host allows, CLI, agents, commands. Last reflected sibling SHA is `b93e0e8a` (codexclaw 0.2.25 + dispatch-taxonomy #163). GUI and Codex CI were not ported.
+| Layer | Where | Rule |
+|---|---|---|
+| Skills | `plugins/shared/skills/` | Every host links each skill folder |
+| Agents and commands | `plugins/shared/agents/`, `plugins/shared/commands/` | claudeclaw links the two folders whole, because Claude Code skips linked files. The other hosts link each file |
+| Components and CLI | `plugins/cursorclaw/components/`, `bin/` | One build. claudeclaw reaches it through `plugins/claudeclaw/bin/crc` |
+| Project state | `.codexclaw/` | The same folder on every host |
+| Manifests | `.claude-plugin`, `.cursor-plugin`, `.zcode-plugin` | One per host, one version for all three |
+| Codex agent files | `plugins/cursorclaw/agents/*.toml` | Codex format, not used by the three plugins. See `docs/agents-provenance.md` |
 
-## Layer sharing (common vs unique)
+Do not copy plugin skills into `~/.cursor/skills`, `~/.zcode/skills` or `~/.claude/skills`. The host would list each skill twice.
 
-`4cb7f99` restored `.codexclaw/` naming and wrote the first layer table. That was **policy**, not a mechanical SoT — `plugins/cursorclaw/skills` stayed a full copy of upstream. Correction: **`plugins/shared/`** owns shareable trees; host plugins symlink them. `../codexclaw` is not edited; `scripts/sync-from-upstream.sh` only reports drift against `UPSTREAM.lock`.
+## Differences from upstream
 
-| Layer | Kind | Share rule |
-| --- | --- | --- |
-| Skills | Common | SoT `plugins/shared/skills/`. cursorclaw / zclaw / claudeclaw → relative symlinks. |
-| Agent `.md` / commands | Unique format, shared content | SoT `plugins/shared/agents/*.md` and `plugins/shared/commands/`. Same three hosts symlink. |
-| Codex agent `.toml` | Unique | Stays in `plugins/cursorclaw/agents/` (Codex format; not Claude/Cursor plugin agents). |
-| Components | Common logic, unique residence | Compiled trees stay in `plugins/cursorclaw/components/` (Cursor overlays). claudeclaw mounts them via symlink for hook fan-out. |
-| `structure/` | Common | Repo-root discipline docs. |
-| Project state | Common | `.codexclaw/` for every host (do **not** diverge to `.cursorclaw/`). |
-| CLI | Common concept | `crc` / `cursorclaw` / `lidgeclaw` ↔ upstream `cxc` / `codexclaw`. |
-| Hook wiring | Unique | Cursor: `cursor-bridge.mjs`. ZCode: `zcode-bridge.mjs`. Claude: `claude-bridge.mjs` + PascalCase `hooks/hooks.json` + `$CLAUDE_PLUGIN_ROOT`. Codex: `hooks/codex-legacy/`. |
-| Plugin manifest | Unique | `.cursor-plugin` / `.zcode-plugin` / `.claude-plugin` / upstream `.codex-plugin`. |
+- **Skill names are the upstream names** (`cxc-loop`), and folders keep the short name (`loop/`). A menu that merges skills by
+  name shows each skill once. `plugins/shared/upstream-skill-names.json` pins the names and the gate compares them.
+- **The CLI is `crc`** (`cursorclaw`, `lidgeclaw` and `lc` are aliases). `cxc` would start the Codex CLI on a machine that has both.
+- **Codex tool names stay in the skill text.** `skills/dev/references/host-map.md` translates them. The gate requires a link to it
+  in every file that names a Codex-only tool.
+- **Session identity** covers three hosts, see below.
+- **The goal handoff** that `crc freeze` prints depends on the host.
+- Codex settings code (`crc enable`, `crc config`, role registration) still ships and only affects a Codex installation. Role
+  registration and the model catalogue read `CURSOR_HOME` where upstream reads `CODEX_HOME`. The default is `~/.codex` in both.
+- `docs-site/` is the codexclaw site with the renamed CLI. It is not published from this repository.
 
-Do **not** mirror plugin skills into `~/.cursor/skills`, `.cursor/skills`, `~/.zcode/skills`, or `~/.claude/skills` — hosts would list each skill twice. aside-jun stays a **user skill**, not a plugin component.
+### Skill invocation
 
-Claude plugin layout follows the official contract: only `plugin.json` inside `.claude-plugin/`; `skills/`, `agents/`, `commands/`, and `hooks/` sit at the plugin root.
+| Host | Invocation | Checked |
+|---|---|---|
+| Claude Code 2.1.357 | `/claudeclaw:loop` is listed. `/claudeclaw:cxc-loop` runs the same skill | In a session with a stub API |
+| Cursor | `/loop`. The loader accepts the different name and records a warning | Read in the installed Cursor agent 2026.11.30 |
+| ZCode | Unknown | Not checked |
 
-> 출처: [Plugins reference](https://code.claude.com/docs/en/plugins-reference)
+## Session identity without a hook
 
-Plan units: `devlog/_plan/260913_shared_layers/` (naming) and `devlog/_plan/260913_claudeclaw_shared/` (mechanical share + Claude). Roadmap locked in this cycle; extraction starts at 020.
+| Source | Status |
+|---|---|
+| `CLAUDE_CODE_SESSION_ID` | Works. Claude Code sets it for every Bash call. It has to be a UUID |
+| `CURSOR_CONVERSATION_ID` | Works. Cursor sets it for every shell call. Read in the installed code, not seen in a live session |
+| `CODEX_THREAD_ID` | Works as upstream, with the thread database check |
+| `CURSORCLAW_SESSION_ID` | Gone. Only the removed `sessionStart` hook exported it |
+| ZCode | No variable known. Pass `--session cli` |
 
-## Status (Cursor — cursorclaw)
+- With no id the command refuses or asks for `--session`. `cli` is the key for plain terminals.
+- With several ids, which happens when one agent starts another, the command asks for `--session` and accepts only one of them.
+- Claude Code and Cursor report no session directory, so the top of the Git checkout is used.
+- Codex subagents and archived threads are refused. A Claude Code subagent has the id of its parent and cannot be refused.
 
-| Surface | Status |
-| --- | --- |
-| Cursor plugin manifest | `.cursor-plugin/` + marketplace |
-| Skills (29) | Folder-name == `name:`; owned by plugin only (no `~/.cursor/skills` or `.cursor/skills` mirror — those duplicate discovery) |
-| Hooks | Full Codex fan-out via `scripts/cursor-bridge.mjs` on sessionStart / beforeSubmitPrompt / preToolUse / postToolUse / preCompact / stop / subagentStop |
-| Dogfood | Repo `.cursor/hooks.json` + `.cursor/rules/` wired to the same bridge |
-| Agents | `explorer` / `reviewer` / `executor` / `architect` as Cursor `.md` agents |
-| Commands | orchestrate / status / doctor / map / interview / install-dev |
-| State | `.codexclaw/` (Cursor + ZCode + Claude) |
-| CLI | `crc` / `cursorclaw` / `lidgeclaw` / `lc` |
-| Tooling | gate/inventory retargeted to Cursor `hooks.json` + `.cursor-plugin` |
+## Continuing a loop
 
-## Status (ZCode — zclaw)
+| Host | Before | Now |
+|---|---|---|
+| Claude Code | Our `Stop` hook blocked the end of a turn while a cycle was open | Only a `/goal` typed by the user. The agent has no tool for it. A small model judges the conversation, not the plan file |
+| Cursor | Our `stop` hook sent a follow-up message, up to 8 times | Nothing. The user continues the loop |
+| ZCode | Nothing | Nothing |
 
-| Surface | Status |
-| --- | --- |
-| ZCode plugin manifest | `plugins/zclaw/.zcode-plugin/plugin.json` + root `.zcode-plugin/marketplace.json` |
-| Skills / agents / commands | Symlinks → `plugins/shared/...` |
-| Hooks | SessionStart via `hooks/zcode-bridge.mjs` (v0.1); fuller fan-out TBD (ZCode events are Codex-shaped) |
+Evidence is in `devlog/_plan/261226_codexclaw_030_sync/001_research.md`.
 
-## Status (Claude Code — claudeclaw)
+## Protections that ended
 
-| Surface | Status |
-| --- | --- |
-| Claude plugin manifest | `plugins/claudeclaw/.claude-plugin/plugin.json` + root `.claude-plugin/marketplace.json` |
-| Skills / agents / commands | Symlinks → `plugins/shared/...` plus unique `skills/status/` |
-| Hooks | PascalCase `hooks/hooks.json` → `hooks/claude-bridge.mjs`. Do **not** also set `hooks` in `plugin.json` — the default file is auto-loaded and a duplicate path fails to load. |
-| Install | `./scripts/global-install.sh --target claude` → `claude plugin marketplace add` + `claude plugin install claudeclaw@lidgeclaw` |
-| Validate | `claude plugin validate plugins/claudeclaw` succeeds with a symlink-skip warning. `--strict` treats that warning as an error; `scripts/check-claudeclaw.mjs` is the intended gate. Marketplace `--strict` must pass. |
+These ran in hooks on Claude Code and Cursor. ZCode had only a start banner.
 
-## Known Cursor I/O deltas (not missing features — host shape differences)
+| Ended | What remains |
+|---|---|
+| Continuing an open cycle at the end of a turn, with its limits per phase and turn | `/goal` in Claude Code, typed by the user |
+| Refusal of memory writes that nobody asked for | Skill text. In Claude Code, permission rules can deny a path |
+| Refusal of deleting a managed worktree, and the notice that the session runs in one | The never-list in `cxc-worktree-guardian` |
+| Advice against edits outside a cycle, and the patch comment check | Skill text, review and the repository's own linters |
+| Refusal of nested agents and of a spawn with missing receipts | "You are a leaf" in the agent files, and `crc loop finish` |
+| Saved model, effort and prompt settings applied to each spawn, and skills attached to it | The main agent reads `crc subagents get <role>` and names the skill files |
+| Evidence check when an agent finishes, and the review verdict recorded from its exit | The main agent reruns the check with `crc receipt test` |
+| Interview answers recorded from the question tool | `crc scan record --asked --answer` |
+| `orchestrate` typed as a chat message | `crc orchestrate`, run by the agent |
+| Recall context, phase reminders and other text added at the start, at a prompt or after compaction | `crc loop status`, `crc chat search` |
+| Waking the agent when a background job ends | `crc bg drain` |
 
-- `beforeSubmitPrompt` cannot inject `additional_context`; bridge **stashes** Codex-style context and reinjects on the next `preToolUse`.
-- Codex `decision:"block"` on Stop becomes Cursor `followup_message` (auto-continue).
-- Codex tool names (`Bash`, `spawn_agent`, `apply_patch`) are mapped from Cursor tools (`Shell`, `Task`, `Write`/`Edit`).
-- `config-guard` Codex feature healing still runs but is largely a no-op outside Codex config.toml.
-- Session identity: Codex uses `CODEX_THREAD_ID` + `state_N.sqlite`; Cursor uses `CURSORCLAW_SESSION_ID` (SessionStart) or `CURSOR_CONVERSATION_ID` (host). `crc session current|bind` accepts either host; it never invents `CODEX_THREAD_ID`.
+Codex-only guards had no effect on these hosts before either, for example the goal budget and goal completion guards.
 
-## Legacy
-
-Original Codex hook JSON remains under `plugins/cursorclaw/hooks/codex-legacy/` for provenance.
-
-## Global install
+## Installing
 
 ```bash
-./scripts/global-install.sh              # cursor + zcode + claude
-./scripts/global-install.sh --target cursor
-./scripts/global-install.sh --target zcode
-./scripts/global-install.sh --target claude
+./scripts/global-install.sh                    # all three
+./scripts/global-install.sh --target claude    # or cursor, zcode
+./scripts/global-install.sh --status
 ```
 
-Cursor: `~/.cursor/plugins/local/cursorclaw` (rsync `-aL` flattens shared symlinks), hooks, rule, CLI.  
-ZCode: registers this checkout in `~/.zcode/cli/plugins/known_marketplaces.json` and stages a marketplace copy under `~/.zcode/cli/plugins/marketplaces/lidgeclaw`.  
-Claude: `claude plugin marketplace add <repo>` then `claude plugin install claudeclaw@lidgeclaw` (user scope).
+Every target builds the components and writes `crc` to `~/.local/bin`. The Cursor target removes the hook entries of older
+installs from `~/.cursor/hooks.json` and leaves every other entry alone. Start a new agent session afterwards.
+
+`claude plugin validate plugins/claudeclaw` warns about links. `scripts/check-claudeclaw.mjs` is the check to use.
+
+## Next upstream sync
+
+1. Apply the renames above to the old and the new upstream tree, then merge three ways. Merging the raw trees conflicts on
+   almost every renamed line.
+2. Update `UPSTREAM.lock` and `upstream-skill-names.json` (`node plugins/cursorclaw/scripts/skill-hosts.mjs --names <upstream skills folder>`).
+3. Run `npm run build`, `npm test`, `npm run gate`, `npm run smoke` and `node scripts/check-claudeclaw.mjs`.

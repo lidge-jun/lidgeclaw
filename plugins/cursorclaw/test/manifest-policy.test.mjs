@@ -1,6 +1,6 @@
 // codexclaw manifest + skill-policy + role-config coverage (node:test, .mjs).
-// Closes WP0 audit gaps: S3 implicit-invocation policy (pinned implicit set),
-// S5 role TOML validity, and L3 PreToolUse goal-budget hook manifest registration.
+// Closes WP0 audit gaps: S3 implicit-invocation policy (pinned implicit set)
+// and S5 role TOML validity.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
@@ -45,17 +45,18 @@ test("skill SKILL.md frontmatter carries no forbidden fields (license/keywords)"
 });
 
 // Implicit set after 2026-07-05 consolidation (dev + 5 lightweight workflow skills;
-// skill-hub merged into dev) and the 2026-07-09 design expansion (dev-frontend +
-// dev-uiux-design go implicit so anti-slop design grammar reaches every
-// UI-generating session without relying on DEV-ROUTE-01 routing).
+// skill-hub merged into dev) and the 2026-07-09 design expansion (dev-design +
+// dev-design go implicit so anti-slop design grammar reaches every
+// UI-generating session without relying on DEV-ROUTE-01 routing). 2026-11-21: both merged
+// into dev-design; the old names are non-implicit redirect stubs.
 const IMPLICIT_SET = [
-  "dev", "dev-frontend", "dev-uiux-design",
+  "dev", "dev-design",
   "interview", "loop", "pabcd", "recall", "search",
 ];
 // dev-* routers allowed to be implicit (design-surface exception).
-const IMPLICIT_DEV_ROUTERS = new Set(["dev-frontend", "dev-uiux-design"]);
+const IMPLICIT_DEV_ROUTERS = new Set(["dev-design"]);
 
-test("S3: implicit set is exactly {dev,+7}; other dev-* routers are on-demand", () => {
+test("S3: implicit set is exactly {dev,+6}; other dev-* routers are on-demand", () => {
   const skillsDir = join(pluginRoot, "skills");
   const implicit = [];
   for (const name of readdirSync(skillsDir)) {
@@ -73,52 +74,6 @@ test("S3: implicit set is exactly {dev,+7}; other dev-* routers are on-demand", 
       assert.ok(IMPLICIT_DEV_ROUTERS.has(name), `dev-* router ${name} must stay on-demand`);
     }
   }
-});
-
-test("L3: PreToolUse goal-budget hook is registered in the plugin manifest", () => {
-  const manifest = JSON.parse(readFileSync(join(pluginRoot, ".cursor-plugin", "plugin.json"), "utf8"));
-  const goalHook = manifest.hooks.find((h) => h.includes("pre-tool-use-guarding-goal-budget"));
-  assert.ok(goalHook, "pre-tool-use-guarding-goal-budget hook not in manifest.hooks");
-  const hookJson = JSON.parse(readFileSync(join(pluginRoot, goalHook), "utf8"));
-  const flat = JSON.stringify(hookJson);
-  assert.match(flat, /PreToolUse/, "hook is not a PreToolUse hook");
-  assert.match(flat, /goal[- ]budget|pre-tool-use/i, "hook does not target the goal-budget guard");
-  // R-10: the PreToolUse entry must narrow to ^create_goal$ (omo parity), not fire on every tool.
-  const entry = hookJson.hooks.PreToolUse[0];
-  assert.equal(entry.matcher, "^create_goal$", "PreToolUse goal-budget hook must match only ^create_goal$");
-});
-
-test("MEMORY-WRITE-GATE-01: the memory-write hook is registered and pins both write surfaces", () => {
-  const manifest = JSON.parse(readFileSync(join(pluginRoot, ".cursor-plugin", "plugin.json"), "utf8"));
-  const rel = manifest.hooks.find((h) => h.includes("pre-tool-use-guarding-memory-write"));
-  assert.ok(rel, "pre-tool-use-guarding-memory-write hook not in manifest.hooks");
-  const hookJson = JSON.parse(readFileSync(join(pluginRoot, rel), "utf8"));
-  const entry = hookJson.hooks.PreToolUse[0];
-
-  // The matcher is the union of the two ways a memory file gets written: the memory
-  // tool, and an ordinary edit/shell write into ~/.cursor/memories.
-  assert.equal(
-    entry.matcher,
-    "^(memories[._]?add_ad_hoc_note|apply_patch|Write|Edit|Bash)$",
-    "memory-write gate matcher must cover the tool AND the file-edit surfaces",
-  );
-
-  // T2 anti-drift: codex-rs flat_tool_name concatenates namespace + name with no
-  // separator (core/src/tools/mod.rs:40-54), so the live name is
-  // `memoriesadd_ad_hoc_note`. `[._]?` keeps a future upstream separator covered;
-  // dropping it would silently reopen the surface.
-  const re = new RegExp(entry.matcher);
-  for (const name of ["memoriesadd_ad_hoc_note", "memories.add_ad_hoc_note", "memories_add_ad_hoc_note"]) {
-    assert.ok(re.test(name), `matcher must catch ${name}`);
-  }
-  // Read-only memory tools stay out of the gate.
-  for (const name of ["memoriessearch", "memorieslist", "memoriesread"]) {
-    assert.ok(!re.test(name), `matcher must NOT catch the read tool ${name}`);
-  }
-
-  // Own event slug: the gate is FAIL-OPEN and must not ride the fail-closed
-  // `pre-tool-use` dispatcher.
-  assert.match(entry.hooks[0].command, /hook pre-tool-use-memory-write/);
 });
 
 test("S5: each role TOML is spawn-valid (name + description + default model + instructions)", () => {
@@ -161,6 +116,7 @@ test("selected router references resolve to real owner files", () => {
     pabcd: [
       "references/phase-control.md",
       "references/phase-plan.md",
+      "references/research-gate.md",
       "references/plan-output.md",
       "references/phase-audit.md",
       "references/phase-check.md",
@@ -172,6 +128,7 @@ test("selected router references resolve to real owner files", () => {
     loop: [
       "../dev/SKILL.md",
       "../pabcd/SKILL.md",
+      "../pabcd/references/research-gate.md",
       "references/runtime-lifecycle.md",
       "references/durable-goalplan.md",
       "references/waiting.md",
@@ -179,6 +136,7 @@ test("selected router references resolve to real owner files", () => {
       "../pabcd/references/loop-engineering.md",
       "../pabcd/references/optimization.md",
       "references/divergence-tiers.md",
+      "references/lane-dispatch.md",
       "../pabcd/references/delegation.md",
     ],
   };
@@ -200,4 +158,17 @@ test("selected router references resolve to real owner files", () => {
   assert.ok(readFileSync(waitTarget, "utf8").trim().length > 0, "empty wait target");
   assert.ok(dev.includes("references/skill-catalog.md"));
   assert.ok(existsSync(join(skillsDir, "dev", "references", "skill-catalog.md")));
+});
+
+test("the loop skill opens with research before the plan", () => {
+  const skillsDir = join(pluginRoot, "skills");
+  const loop = readFileSync(join(skillsDir, "loop", "SKILL.md"), "utf8");
+  const gate = readFileSync(join(skillsDir, "pabcd", "references", "research-gate.md"), "utf8");
+  const command = 'aside exec --json --timeout 10m "$(cat "$DIR/lane.prompt.txt")" > "$DIR/lane.json" 2> "$DIR/lane.log"';
+  const first = loop.slice(loop.indexOf("## First move"), loop.indexOf("## Read before the action"));
+  assert.ok(first.length > 0, "the section comes before the reference table");
+  assert.ok(first.includes(command) && gate.includes(command), "both carry the same command");
+  const steps = ["Before any architect", "open questions", "at least two read-only lanes together", "explorer", "DIR=", "aside exec", "Without `aside`", "compare at least two options", "record the lanes", "then write the plan", "skips this"];
+  const at = steps.map((step) => first.indexOf(step));
+  assert.ok(at.every((index, i) => index > (at[i - 1] ?? -1)), "steps in order: " + at.join(", "));
 });

@@ -13,8 +13,8 @@
     {
       "name": "claudeclaw",
       "source": "./plugins/claudeclaw",
-      "description": "Claude Code port of lidgeclaw — shared skills, PABCD hooks, agents, commands.",
-      "version": "0.1.0",
+      "description": "Claude Code port of codexclaw: skills, PABCD loop, agents, commands and the crc CLI.",
+      "version": "0.3.0",
       "author": {
         "name": "lidge-jun",
         "url": "https://github.com/lidge-jun"
@@ -27,8 +27,7 @@
         "claudeclaw",
         "lidgeclaw",
         "pabcd",
-        "skills",
-        "hooks"
+        "skills"
       ]
     }
   ]

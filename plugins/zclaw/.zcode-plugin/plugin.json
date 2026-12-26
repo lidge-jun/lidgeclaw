@@ -1,8 +1,8 @@
 {
   "name": "zclaw",
   "displayName": "zclaw",
-  "version": "0.1.0",
-  "description": "ZCode port of lidgeclaw discipline — shared skills with cursorclaw, PABCD, SessionStart hook.",
+  "version": "0.3.0",
+  "description": "ZCode surface of lidgeclaw: development skills, the PABCD loop, agents and commands. No lifecycle hooks.",
   "author": {
     "name": "lidge-jun",
     "url": "https://github.com/lidge-jun"
@@ -16,8 +16,7 @@
     "zclaw",
     "lidgeclaw",
     "pabcd",
-    "skills",
-    "hooks"
+    "skills"
   ],
   "logo": "assets/logo.png",
   "category": "developer-tools",
@@ -25,7 +24,6 @@
     "zcode",
     "pabcd",
     "skills",
-    "hooks",
     "workflow"
   ],
   "skills": "./skills/",

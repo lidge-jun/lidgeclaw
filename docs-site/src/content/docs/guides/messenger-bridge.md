@@ -13,11 +13,11 @@ providers, or replace Codex runtime behavior.
 ## Start
 
 ```bash
-cxc serve
+crc serve
 ```
 
 ```bash
-cxc serve --port 7717 --cwd /path/to/project
+crc serve --port 7717 --cwd /path/to/project
 ```
 
 `serve` binds `127.0.0.1`, opens the project-scoped bridge DB, serves the built GUI, exposes
@@ -26,12 +26,12 @@ cxc serve --port 7717 --cwd /path/to/project
 For a background macOS launchd service:
 
 ```bash
-cxc service install
-cxc service status
-cxc service uninstall
+crc service install
+crc service status
+crc service uninstall
 ```
 
-`cxc service install` runs `cxc serve` for the current working directory.
+`crc service install` runs `crc serve` for the current working directory.
 
 ## Connect Flow
 
@@ -39,7 +39,7 @@ cxc service uninstall
 |---|---|---|
 | Create token | Bot token from BotFather. | Bot token from the Discord Developer Portal. |
 | Validate | Paste token in the GUI; `/api/connect/validate` checks it. | Paste token in the GUI; `/api/connect/validate` checks it. |
-| Activate | GUI starts the adapter through `cxc serve`. | GUI starts the adapter through `cxc serve`. |
+| Activate | GUI starts the adapter through `crc serve`. | GUI starts the adapter through `crc serve`. |
 | Open pairing | GUI opens a short handshake window. | GUI opens a short handshake window. |
 | Pair chat | Send `/start` to the bot. | Send `!cxc start` in the channel. |
 | Allowlist | First chat during the open window is stored. | First channel during the open window is stored. |
@@ -72,7 +72,7 @@ Each paired chat gets a 1:1 binding to a Codex session:
 | `chat_id` | Telegram chat id or Discord channel id. |
 | `agent_id` | Named agent owner, or legacy channel binding. |
 | `thread_id` | Captured Codex thread id from `thread.started`. |
-| `workdir` | Project directory passed to `cxc serve`. |
+| `workdir` | Project directory passed to `crc serve`. |
 | `status` | `idle` or `running`. |
 
 The first message starts `codex exec --json`. Later messages resume with
@@ -94,7 +94,7 @@ The boundary is therefore operational, not sandbox-based:
 
 | Boundary | Detail |
 |---|---|
-| Loopback port | `cxc serve` listens on `127.0.0.1`; remote access is through the messenger APIs. |
+| Loopback port | `crc serve` listens on `127.0.0.1`; remote access is through the messenger APIs. |
 | Host and mutation guard | Local API rejects non-loopback Host headers and requires JSON plus `x-codexclaw-local: 1` for mutating requests. |
 | Allowlist | Only chats admitted during an open handshake window can run turns. |
 | Token custody | Bot tokens live in `.codexclaw/bridge.db`; the API returns token presence, not raw tokens. |

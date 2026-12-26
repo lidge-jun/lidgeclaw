@@ -13,23 +13,21 @@
     {
       "name": "zclaw",
       "source": "zclaw",
-      "description": "ZCode port of lidgeclaw — shared skills, SessionStart hook, PABCD discipline.",
-      "version": "0.1.0",
+      "description": "ZCode port of codexclaw: skills, PABCD loop, agents and commands.",
+      "version": "0.3.0",
       "keywords": [
         "zcode",
         "zcode-plugin",
         "zclaw",
         "lidgeclaw",
         "pabcd",
-        "skills",
-        "hooks"
+        "skills"
       ],
       "category": "developer-tools",
       "tags": [
         "zcode",
         "pabcd",
-        "skills",
-        "hooks"
+        "skills"
       ],
       "logo": "zclaw/assets/logo.png",
       "license": "MIT",

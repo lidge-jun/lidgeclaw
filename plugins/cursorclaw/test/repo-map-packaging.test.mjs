@@ -4,7 +4,7 @@
  * The repo-map skill ships a vendored Python script (no TS component, no dist build).
  * This test pins the vendoring contract: required files present, attribution intact,
  * no server file (philosophy no-server rule), load-bearing dependency pins, and a
- * dep-free `cxc map --help` (lazy imports keep argparse reachable without deps).
+ * dep-free `crc map --help` (lazy imports keep argparse reachable without deps).
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -64,13 +64,13 @@ test("tags queries cover the fixture-verified languages", () => {
   }
 });
 
-test("cxc map --help exits 0 without python deps", () => {
+test("crc map --help exits 0 without python deps", () => {
   const res = spawnSync(process.execPath, [join(repoRoot, "bin", "codexclaw.mjs"), "map", "--help"], {
     encoding: "utf8",
   });
   assert.equal(res.status, 0, `stderr: ${res.stderr}`);
   assert.match(res.stdout, /usage/i);
-  assert.match(res.stdout, /cxc map/, "help text must name the real entry point");
+  assert.match(res.stdout, /crc map/, "help text must name the real entry point");
   assert.ok(
     !existsSync(join(scriptsDir, "__pycache__")),
     "map run must not write __pycache__ into the vendored skill dir (-B guard)",

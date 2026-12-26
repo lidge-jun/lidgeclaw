@@ -13,14 +13,13 @@
     {
       "name": "cursorclaw",
       "source": "cursorclaw",
-      "description": "Full Cursor port of codexclaw — skills, hooks, PABCD, agents, commands.",
-      "version": "0.2.0",
+      "description": "Cursor port of codexclaw: skills, PABCD loop, agents, commands and the crc CLI.",
+      "version": "0.3.0",
       "keywords": [
         "cursor",
         "cursor-plugin",
         "pabcd",
         "skills",
-        "hooks",
         "subagents",
         "cursorclaw",
         "lidgeclaw"
@@ -29,8 +28,7 @@
       "tags": [
         "cursor",
         "pabcd",
-        "skills",
-        "hooks"
+        "skills"
       ],
       "logo": "cursorclaw/assets/logo.png",
       "license": "MIT",

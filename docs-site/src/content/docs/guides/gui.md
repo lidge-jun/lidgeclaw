@@ -13,7 +13,7 @@ Prerequisite: a source checkout with the `cxc` CLI activated
 ([Installation](/codexclaw/getting-started/installation/) Track 3).
 
 ```bash
-cxc gui
+crc gui
 ```
 
 `gui` starts the Vite dev server (it prints the local URL). If dependencies are not installed,
@@ -22,11 +22,11 @@ run `npm install` in `plugins/cursorclaw/gui` first.
 For the messenger bridge runtime, use:
 
 ```bash
-cxc serve
+crc serve
 ```
 
 `serve` binds `127.0.0.1`, serves the built GUI and `/api/*` from the same origin, and runs the
-enabled messenger adapters. `cxc gui` is the dashboard dev-server path; `cxc serve` is the
+enabled messenger adapters. `crc gui` is the dashboard dev-server path; `crc serve` is the
 loopback bridge path.
 
 :::caution[Local-only, unauthenticated]
@@ -48,7 +48,7 @@ use on your own machine. Do not expose it on a shared network or bind it to a pu
 
 ## Channel and agent state
 
-The bridge dashboard talks to `cxc serve` through local JSON routes:
+The bridge dashboard talks to `crc serve` through local JSON routes:
 
 | Surface | Backing state |
 |---|---|

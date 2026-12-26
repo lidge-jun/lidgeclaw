@@ -7,7 +7,7 @@
       "upstream": { "repository": "lidge-jun/pabcd_initiative", "path": "skills/dev/SKILL.md" },
       "destination": "plugins/cursorclaw/skills/dev/SKILL.md",
       "status": "adapted",
-      "deltas": ["Codex hook lifecycle integration", "cxc CLI surface", "worktree-aware safety rules"],
+      "deltas": ["cxc CLI surface", "worktree-aware safety rules"],
       "gate": "npm test (manifest-policy, gate.mjs)"
     },
     {
@@ -67,6 +67,15 @@
       "gate": "npm test (manifest-policy)"
     },
     {
+      "skill": "dev-design",
+      "upstream": null,
+      "destination": "plugins/cursorclaw/skills/dev-design/SKILL.md",
+      "status": "local-only",
+      "owner": "maintainer",
+      "deltas": ["Merged dev-frontend and dev-uiux-design (2026-11-21): personal design harness with direction, copy, build and audit modes"],
+      "gate": "npm test (manifest-policy, design-lint)"
+    },
+    {
       "skill": "dev-diagram-viewer",
       "upstream": null,
       "destination": "plugins/cursorclaw/skills/dev-diagram-viewer/SKILL.md",
@@ -78,10 +87,9 @@
       "skill": "dev-frontend",
       "upstream": null,
       "destination": "plugins/cursorclaw/skills/dev-frontend/SKILL.md",
-      "status": "local-only",
-      "owner": "maintainer",
-      "deltas": ["Personal frontend harness with accumulated design preferences"],
-      "gate": "npm test (manifest-policy)"
+      "status": "deprecated-redirect",
+      "redirectTo": "dev-design",
+      "gate": null
     },
     {
       "skill": "dev-scaffolding",
@@ -111,17 +119,16 @@
       "skill": "dev-uiux-design",
       "upstream": null,
       "destination": "plugins/cursorclaw/skills/dev-uiux-design/SKILL.md",
-      "status": "local-only",
-      "owner": "maintainer",
-      "deltas": ["Personal UX judgment harness with design grammar"],
-      "gate": "npm test (manifest-policy)"
+      "status": "deprecated-redirect",
+      "redirectTo": "dev-design",
+      "gate": null
     },
     {
       "skill": "pabcd",
       "upstream": { "repository": "lidge-jun/pabcd_initiative", "path": "skills/dev-pabcd/SKILL.md" },
       "destination": "plugins/cursorclaw/skills/pabcd/SKILL.md",
       "status": "adapted",
-      "deltas": ["Codex hook lifecycle", "local FSM persistence", "agent-gated attest CLI", "goal-complete gate hook"],
+      "deltas": ["local FSM persistence", "agent-gated attest CLI", "completion check in cxc loop finish"],
       "gate": "npm test (pabcd-state/*, gate.mjs)"
     },
     {
@@ -137,8 +144,8 @@
       "upstream": { "repository": "lidge-jun/pabcd_initiative", "path": "skills/dev-pabcd/SKILL.md" },
       "destination": "plugins/cursorclaw/skills/loop/SKILL.md",
       "status": "extension",
-      "deltas": ["Stop-continuation hook", "durable goalplan", "HOTL/HITL mode split", "divergence layer"],
-      "gate": "npm test (goalplan.test.ts, goal-gate.test.ts, hook-continuation.test.ts)"
+      "deltas": ["native goal continuation", "durable goalplan", "HOTL/HITL mode split", "divergence layer"],
+      "gate": "npm test (goalplan.test.ts, completion.test.ts, hookless-loop.test.mjs)"
     },
     {
       "skill": "search",
@@ -210,8 +217,8 @@
       "upstream": null,
       "destination": "plugins/cursorclaw/skills/worktree-guardian/SKILL.md",
       "status": "extension",
-      "deltas": ["Codex-app managed-worktree safety hooks"],
-      "gate": "npm test (worktree-guard.test.ts)"
+      "deltas": ["Codex-app managed-worktree safety procedure"],
+      "gate": null
     },
     {
       "skill": "orchestrate",

@@ -2,7 +2,7 @@
   "name": "lidgeclaw",
   "version": "0.3.0",
   "private": true,
-  "description": "Umbrella for cursorclaw (Cursor) + zclaw (ZCode) — cli-jaw-style discipline from codexclaw.",
+  "description": "Umbrella for cursorclaw (Cursor), zclaw (ZCode) and claudeclaw (Claude Code) — cli-jaw-style discipline from codexclaw.",
   "type": "module",
   "repository": {
     "type": "git",
@@ -23,7 +23,7 @@
   "scripts": {
     "build": "node plugins/cursorclaw/scripts/build.mjs",
     "gate": "node plugins/cursorclaw/scripts/gate.mjs",
-    "test": "node plugins/cursorclaw/scripts/test.mjs \"plugins/cursorclaw/components/pabcd-state/test/*.test.ts\" \"plugins/cursorclaw/components/config-guard/test/*.test.ts\" \"plugins/cursorclaw/components/cxc-ops/test/*.test.ts\" \"plugins/cursorclaw/components/recall/test/*.test.ts\" \"plugins/cursorclaw/components/provider-bridge/test/*.test.ts\" \"plugins/cursorclaw/components/subagent-config/test/*.test.ts\" \"plugins/cursorclaw/components/messenger-bridge/test/*.test.ts\" \"plugins/cursorclaw/components/skill-search/test/*.test.ts\" \"plugins/cursorclaw/components/bg-wake/test/*.test.ts\" \"plugins/cursorclaw/gui/test/*.test.ts\" \"plugins/cursorclaw/test/*.test.mjs\" \".github/scripts/pr-labeler.test.cjs\" \".github/scripts/closed-pr-branch-cleanup.test.cjs\"",
+    "test": "node plugins/cursorclaw/scripts/test.mjs \"plugins/cursorclaw/components/pabcd-state/test/*.test.ts\" \"plugins/cursorclaw/components/config-guard/test/*.test.ts\" \"plugins/cursorclaw/components/cxc-ops/test/*.test.ts\" \"plugins/cursorclaw/components/recall/test/*.test.ts\" \"plugins/cursorclaw/components/provider-bridge/test/*.test.ts\" \"plugins/cursorclaw/components/subagent-config/test/*.test.ts\" \"plugins/cursorclaw/components/messenger-bridge/test/*.test.ts\" \"plugins/cursorclaw/components/skill-search/test/*.test.ts\" \"plugins/cursorclaw/components/bg-wake/test/*.test.ts\" \"plugins/cursorclaw/gui/test/*.test.ts\" \"plugins/cursorclaw/test/*.test.mjs\" \".github/scripts/pr-labeler.test.cjs\" \".github/scripts/closed-pr-branch-cleanup.test.cjs\" \".github/scripts/changelog-section.test.cjs\" \".github/scripts/wait-for-runs.test.cjs\" \".github/scripts/check-release-tag.test.cjs\"",
     "smoke": "node plugins/cursorclaw/scripts/platform-smoke.mjs"
   },
   "overrides": {

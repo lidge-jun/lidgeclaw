@@ -1,5 +1,5 @@
 /**
- * repo-map-smoke.test.mjs — fixture smoke run for `cxc map` (260706_repo_map).
+ * repo-map-smoke.test.mjs — fixture smoke run for `crc map` (260706_repo_map).
  *
  * Runs the vendored RepoMapper against tiny TS/Python/Rust fixtures and asserts the
  * known symbols surface in the ranked map. Skips cleanly when the optional Python
@@ -27,13 +27,13 @@ function depsAvailable() {
   return res.status === 0;
 }
 
-test("cxc map surfaces fixture symbols across TS/Python/Rust", (t) => {
+test("crc map surfaces fixture symbols across TS/Python/Rust", (t) => {
   if (process.env.CODEXCLAW_SKIP_REPOMAP_SMOKE === "1") {
     t.skip("CODEXCLAW_SKIP_REPOMAP_SMOKE=1 (CI runners preinstall uv; avoid live dependency resolve)");
     return;
   }
   if (!depsAvailable()) {
-    t.skip("python deps not installed; cxc map degrades to install hint");
+    t.skip("python deps not installed; crc map degrades to install hint");
     return;
   }
   const cacheDir = mkdtempSync(join(tmpdir(), "repomap-cache-"));

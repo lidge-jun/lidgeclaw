@@ -10,9 +10,9 @@
   <img src="https://img.shields.io/badge/runtime-Cursor-black" alt="Cursor runtime">
   <img src="https://img.shields.io/badge/runtime-ZCode-blue" alt="ZCode runtime">
   <img src="https://img.shields.io/badge/runtime-Claude_Code-orange" alt="Claude Code runtime">
-  <img src="https://img.shields.io/badge/skills-29-blue" alt="29 skills">
-  <img src="https://img.shields.io/badge/hooks-7-blue" alt="7 hooks">
-  <img src="https://img.shields.io/badge/tests-0_passing-lightgrey" alt="0 tests passing">
+  <img src="https://img.shields.io/badge/skills-30-blue" alt="30 skills">
+  <img src="https://img.shields.io/badge/hooks-0-blue" alt="0 hooks">
+  <img src="https://img.shields.io/badge/tests-0-lightgrey" alt="0 tests">
   <img src="https://img.shields.io/badge/upstream-codexclaw-red" alt="upstream codexclaw">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT"></a>
 </p>
@@ -33,7 +33,7 @@
 | **zclaw** | ZCode | `plugins/zclaw/` |
 | **claudeclaw** | Claude Code | `plugins/claudeclaw/` |
 
-**Common layer** SoT is `plugins/shared/` (skills, shareable agent `.md`, commands) plus `.codexclaw/` state. Host plugins symlink that tree. **Host-unique**: manifests and hook bridges; Codex `.toml` agents stay on cursorclaw; compiled components stay in `plugins/cursorclaw/components/`. Full table: [PORTING.md](PORTING.md). Workflow inspiration remains [OMO / oh-my-openagent](https://github.com/code-yeongyu/oh-my-openagent). Credits: [NOTICE.md](NOTICE.md).
+**Common layer** SoT is `plugins/shared/` (skills, shareable agent `.md`, commands) plus `.codexclaw/` state. Host plugins symlink that tree. **Host-unique**: manifests; Codex `.toml` agents stay on cursorclaw; compiled components stay in `plugins/cursorclaw/components/`. Full table: [PORTING.md](PORTING.md). Workflow inspiration remains [OMO / oh-my-openagent](https://github.com/code-yeongyu/oh-my-openagent). Credits: [NOTICE.md](NOTICE.md).
 
 ## Install
 
@@ -44,7 +44,7 @@
 # or: ./scripts/global-install.sh   # default installs cursor + zcode + claude
 ```
 
-Installs plugin → `~/.cursor/plugins/local/cursorclaw`, skills, hooks, rule, and `crc` / `cursorclaw` / `lidgeclaw` CLI. Restart the Cursor agent session.
+Installs the plugin to `~/.cursor/plugins/local/cursorclaw`, the rule and the `crc` CLI. It also removes the hook entries of older installs from `~/.cursor/hooks.json`. Restart the Cursor agent session.
 
 ### ZCode (zclaw)
 
@@ -60,7 +60,7 @@ Registers this checkout as a local ZCode marketplace and stages `zclaw`. In ZCod
 ./scripts/global-install.sh --target claude
 ```
 
-Adds this checkout as a local Claude marketplace and runs `claude plugin install claudeclaw@lidgeclaw`. Restart the Claude Code session. Do not also copy plugin skills into `~/.claude/skills/`.
+Builds the CLI, adds this checkout as a local Claude marketplace and runs `claude plugin install claudeclaw@lidgeclaw`. Restart the Claude Code session, then use `/claudeclaw:loop`. Do not also copy plugin skills into `~/.claude/skills/`.
 
 Check status: `./scripts/global-install.sh --status`.
 
@@ -82,7 +82,7 @@ UPSTREAM.lock
 ## CLI
 
 ```bash
-lidgeclaw status   # aliases: crc, cursorclaw, lc
+crc loop status    # aliases: cursorclaw, lidgeclaw, lc
 crc doctor
 ```
 
@@ -94,7 +94,12 @@ npm run gate
 npm test
 ```
 
-Cursor hook parity: [PORTING.md](PORTING.md). ZCode hooks start at SessionStart — see [plugins/zclaw/README.md](plugins/zclaw/README.md).
+## No hooks
+
+Since 0.3.0 no plugin registers a lifecycle hook, so a command or an edit starts no lidgeclaw process. That also ended the
+automatic blocks and the automatic continuation of a loop. [PORTING.md](PORTING.md#protections-that-ended) lists what ended and
+what remains. `crc loop status` prints the position and the next command, and `crc loop finish` prints `LOOP DONE` only for a
+complete plan. In a plain terminal add `--session cli`.
 
 ## License
 

@@ -19,7 +19,7 @@ function runMetric(cwd, args, stdin = "") {
   });
 }
 
-test("root cxc metric delegates to pabcd-state dist and records metrics", () => {
+test("root crc metric delegates to pabcd-state dist and records metrics", () => {
   if (!existsSync(pabcdCliDist)) return;
   const cwd = mkdtempSync(join(tmpdir(), "codexclaw-metric-bin-"));
   try {
@@ -39,7 +39,7 @@ test("root cxc metric delegates to pabcd-state dist and records metrics", () => 
   }
 });
 
-test("root cxc divergence delegates to pabcd-state dist and records candidate provenance", () => {
+test("root crc divergence delegates to pabcd-state dist and records candidate provenance", () => {
   if (!existsSync(pabcdCliDist)) return;
   const cwd = mkdtempSync(join(tmpdir(), "codexclaw-divergence-bin-"));
   try {

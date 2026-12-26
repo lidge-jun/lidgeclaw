@@ -11,11 +11,11 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  runGate, checkStatusSync, checkForbiddenClaims, checkCounts,
+  runGate, checkStatusSync, checkForbiddenClaims,
   parseIndexRows, leadingStatusToken, STATUS_TOKENS, FORBIDDEN_PATTERNS, REPO_ROOT,
 } from "../scripts/gate.mjs";
 
-test("L18: the live repo passes the full gate (no drift, no false-enforcement, counts match)", () => {
+test("L18: the live repo passes the full gate (no drift, no false-enforcement)", () => {
   const result = runGate();
   assert.equal(result.ok, true, `gate must be green on the live tree; violations:\n${result.violations.join("\n")}`);
 });
@@ -35,7 +35,7 @@ test("L18: leadingStatusToken reads the token before qualifiers", () => {
 test("L18: forbidden-claims regex catches false enforcement but a gate-ok escape clears it", () => {
   const falseLine = "The hook automatically loads the dev skill on every turn.";
   assert.ok(FORBIDDEN_PATTERNS.some((re) => re.test(falseLine)), "should flag false auto-load claim");
-  // a true, hook-backed claim with the escape comment must NOT be flagged by the corpus scan
+  // a claim with the escape comment must NOT be flagged by the corpus scan
   const dir = mkdtempSync(join(tmpdir(), "gate-fc-"));
   try {
     const sd = join(dir, "plugins", "cursorclaw", "skills", "x");
@@ -109,21 +109,6 @@ test("L18: checkStatusSync FIRES on a non-LOCKED status token (negative control)
     const res = checkStatusSync(dir);
     assert.equal(res.ok, false);
     assert.match(res.violations.join("\n"), /not in the LOCKED enum/);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
-});
-
-test("L18: checkCounts FIRES when Cursor hooks.json is missing required events", () => {
-  const dir = mkdtempSync(join(tmpdir(), "gate-cc-"));
-  try {
-    const cp = join(dir, "plugins", "cursorclaw", ".cursor-plugin");
-    const hd = join(dir, "plugins", "cursorclaw", "hooks");
-    mkdirSync(cp, { recursive: true });
-    mkdirSync(hd, { recursive: true });
-    writeFileSync(join(cp, "plugin.json"), JSON.stringify({ hooks: "./hooks/hooks.json" }));
-    writeFileSync(join(hd, "hooks.json"), JSON.stringify({ version: 1, hooks: { sessionStart: [] } }));
-    const res = checkCounts(dir);
-    assert.equal(res.ok, false);
-    assert.match(res.violations.join("\n"), /missing required Cursor event/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

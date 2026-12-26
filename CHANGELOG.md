@@ -1,10 +1,57 @@
 # Changelog
 
-All notable changes to codexclaw are documented here. The format follows
+All notable changes to lidgeclaw are documented here. Entries before 0.3.0 come from codexclaw. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+## [0.3.0] - 2026-12-26
+
+Follows codexclaw v0.3.0 (`6e9a8187`). claudeclaw, cursorclaw and zclaw all move to 0.3.0.
+
+### Upgrade notes
+
+- **Start new agent sessions.** An open Claude Code session keeps its old hook list, and the script behind it is gone.
+- **Run `scripts/global-install.sh` again.** For Cursor it removes the old hook entries from `~/.cursor/hooks.json` and leaves other
+  entries alone.
+- **`P>A` needs a `research` field.** A small change uses `"research":{"size":"skip","reason":"<why>"}`.
+- **The first `crc chat search` builds a new recall index.**
+
+### Breaking changes
+
+- **No lifecycle hooks on any host.** A command or an edit starts no lidgeclaw process.
+- **The automatic protections ended**, among them the blocks on memory writes, worktree deletion and nested agents, the evidence
+  check of finished agents and the skills attached to a spawn. [PORTING.md](PORTING.md#protections-that-ended) lists all of them.
+- **Nothing continues a loop by itself.** In Claude Code the user can type `/goal`. The agent cannot. Cursor and ZCode have no
+  replacement.
+- **Skill names are the codexclaw names again** (`cxc-loop` instead of `loop`). Folders are unchanged. Claude Code still lists
+  `/claudeclaw:loop` and also accepts `/claudeclaw:cxc-loop`.
+- **`CURSORCLAW_SESSION_ID` is no longer read.** Only the removed hook set it.
+- Removed commands: `crc hooks`, `crc config interview`, `crc memory allow-write`, `crc evidence`, `crc review-round` and
+  `crc bg on|off|status|removal`.
+
+### Added
+
+- `crc loop status` and `crc loop finish`.
+- Session identity in Claude Code from `CLAUDE_CODE_SESSION_ID`. Several host ids at once are refused until `--session` names one.
+- claudeclaw ships `crc` on the PATH of the Bash tool.
+- `skills/dev/references/host-map.md` translates Codex tools for Claude Code and Cursor.
+- `dev-design`, which replaces `dev-frontend` and `dev-uiux-design`. Both remain as redirects.
+- The research gate, the lane checks, and the reworked `dev-visualizer`, `search` and `recall` references of codexclaw 0.2.26 to 0.3.0.
+- Gate checks for skill names, links and the host map.
+
+### Fixed
+
+- claudeclaw agents and the `doctor`, `map` and `install-dev` commands load. Claude Code skipped them, because they were linked files.
+- The Claude install builds the components. Before, `crc` was missing or failed there.
+- Recall prefers a home that has Codex sessions. Before, a `~/.cursor/projects` folder made every search come back empty.
+- `--help` changes nothing on any command.
+- The Cursor manifest declares the `.mcp.json` that Cursor already loaded by its file name.
+- The aliases `bin/crc.mjs`, `bin/cxc.mjs` and `bin/codexclaw.mjs` run the CLI. Before, they did nothing and exited 0.
+- Skill text named variables that the code does not read (`CURSORCLAW_PYTHON` and others).
+
+## Before 0.3.0
 
 ### Added
 
