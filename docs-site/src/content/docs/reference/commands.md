@@ -3,7 +3,7 @@ title: Commands
 description: The cxc / codexclaw commands and their arguments.
 ---
 
-The `cxc` and `codexclaw` binaries are the same thin delegator over the compiled component CLIs.
+The `crc` and `codexclaw` binaries are the same thin delegator over the compiled component CLIs.
 The live dispatch set is `enable`, `disable`, `uninstall`, `status`, `orchestrate`, `freeze`,
 `metric`, `divergence`, `loop`, `goalplan`, `plan`, `scan`, `receipt`, `release`, `session`, `state`, `devlog`,
 `config`, `doctor`, `reset`, `bg`, `subagents`, `map`, `provider`, `chat`, `memory`, `skill`, `gui`, `serve`,
@@ -14,7 +14,7 @@ Inside Codex, omit `--session`. The commands that change PABCD state verify the 
 
 :::caution[Two CLI tiers]
 For v0.1.1 the plugin payload ships its own dispatcher at `bin/cursorclaw.mjs`, so every marketplace
-install has a working terminal surface: `node "<pluginRoot>/bin/cursorclaw.mjs" <command>`. A PATH-level `cxc` / `codexclaw` binary remains a repo-checkout convenience
+install has a working terminal surface: `node "<pluginRoot>/bin/cursorclaw.mjs" <command>`. A PATH-level `crc` / `codexclaw` binary remains a repo-checkout convenience
 (npm link or a shell alias to `bin/codexclaw.mjs`). The payload dispatcher excludes `gui` and
 `map` (repo-checkout-only) and prints a pointer for those instead.
 :::

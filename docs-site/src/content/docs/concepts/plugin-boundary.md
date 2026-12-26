@@ -12,7 +12,7 @@ A single Codex plugin that provides:
 
 - **Skills** for development discipline and workflows.
 - **MCP tools** for subagent model/prompt config.
-- a small **`cxc` / `codexclaw` CLI** for PABCD state, the loop and recall.
+- a small **`crc` / `codexclaw` CLI** for PABCD state, the loop and recall.
 - **optional opencodex (`ocx`) detection only.**
 - an opt-in **loopback messenger bridge** (`crc serve`) for Telegram/Discord relay.
 

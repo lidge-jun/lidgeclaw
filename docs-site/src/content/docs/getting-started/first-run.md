@@ -4,7 +4,7 @@ description: What to expect in the first codexclaw session.
 ---
 
 codexclaw runs nothing when a session starts. There is no hook to approve and no banner. The skills
-are available to the agent, and the `cxc` command runs when you or the agent calls it.
+are available to the agent, and the `crc` command runs when you or the agent calls it.
 
 ## 1. Check the install
 

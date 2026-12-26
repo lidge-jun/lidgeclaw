@@ -8,10 +8,10 @@ This walks one PABCD work-phase from start to close. Each transition after the f
 
 Prerequisite: the codexclaw plugin installed ([Installation](/codexclaw/getting-started/installation/)).
 Every install provides the CLI: the marketplace payload ships a dispatcher, and a source
-checkout can additionally put `cxc` on `PATH` (Track 3).
+checkout can additionally put `crc` on `PATH` (Track 3).
 
-The examples below use the short `cxc` form. On a payload-only install, substitute
-`node "<pluginRoot>/bin/cursorclaw.mjs" …` for `cxc`. Inside Codex the command finds the session itself. In a
+The examples below use the short `crc` form. On a payload-only install, substitute
+`node "<pluginRoot>/bin/cursorclaw.mjs" …` for `crc`. Inside Codex the command finds the session itself. In a
 plain terminal add `--session cli` to every `crc orchestrate` command.
 
 You normally ask in chat and the agent runs these commands. A chat message alone no longer moves a

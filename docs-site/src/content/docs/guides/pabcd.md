@@ -4,7 +4,7 @@ description: Phases, the attest gate, research before the plan, and the loop.
 ---
 
 PABCD is codexclaw's work loop: Plan → Audit → Build → Check → Done, with an optional Interview
-phase up front (IPABCD). The state lives in files, and the `cxc` command moves it.
+phase up front (IPABCD). The state lives in files, and the `crc` command moves it.
 
 ```mermaid
 stateDiagram-v2

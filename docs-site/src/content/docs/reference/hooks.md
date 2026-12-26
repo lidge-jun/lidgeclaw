@@ -10,7 +10,7 @@ nothing to trust or approve after an install or upgrade.
 This page describes Codex. For Claude Code, Cursor and ZCode, see
 [PORTING.md](https://github.com/lidge-jun/lidgeclaw/blob/agent/PORTING.md#protections-that-ended).
 
-The workflow runs through skills, the `cxc` command and the native Codex goal. `crc loop status` prints the current
+The workflow runs through skills, the `crc` command and the native Codex goal. `crc loop status` prints the current
 position and the next command, and `crc loop finish` prints `LOOP DONE` only for a complete plan.
 
 ## Protections that ended

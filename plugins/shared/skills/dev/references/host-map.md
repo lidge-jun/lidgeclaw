@@ -39,6 +39,9 @@ Claude Code also ships its own `/loop`. That one repeats a prompt on a timer and
 These parts apply to Codex only. Skip them elsewhere: the V1 and V2 agent families, Code Mode cells, `agent_type`
 registration, `agents/*.toml`, `config.toml` keys, `crc enable` and the Codex thread database.
 
+Model aliases such as luna and sol are Codex models. Elsewhere leave the model unset, or use one that the host offers.
+`cxc-lunasearch` then runs with ordinary explorer agents and is not the cheap lane it describes.
+
 ## Continuing a loop
 
 | Host | What starts the next turn |

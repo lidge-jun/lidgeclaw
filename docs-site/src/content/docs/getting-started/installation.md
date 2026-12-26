@@ -56,7 +56,7 @@ once, which takes a while on a large history.
 
 **What works immediately:** restart Codex and drive everything from chat. Try "Show me the PABCD
 status", or "Interview me first, then draft a diff-level plan."
-A PATH-level `cxc` binary (Track 3) is a convenience, not a prerequisite.
+A PATH-level `crc` binary (Track 3) is a convenience, not a prerequisite.
 
 ## Track 2 — Local dogfood with a dev install
 
@@ -72,17 +72,17 @@ the plugin. Re-run it after each change and open a new thread. See
 [Dogfood & Dev Install](/codexclaw/development/dogfood-dev-install/) for the full loop and why the
 old symlink track was retired.
 
-## Track 3 — PATH-level `cxc` from a source checkout
+## Track 3 — PATH-level `crc` from a source checkout
 
-This track is a convenience: it puts a literal `cxc` command on your `PATH` and unlocks the two
+This track is a convenience: it puts a literal `crc` command on your `PATH` and unlocks the two
 repo-checkout-only verbs (`gui` and `map`). If you cloned the repo directly and have not linked
-a global `cxc`, activate through the bundled entry point:
+a global `crc`, activate through the bundled entry point:
 
 ```bash
 node bin/codexclaw.mjs enable
 ```
 
-Once a global `cxc` / `codexclaw` bin is on your `PATH` (npm link or a shell alias to
+Once a global `crc` / `codexclaw` bin is on your `PATH` (npm link or a shell alias to
 `bin/codexclaw.mjs`), use `crc enable` instead.
 
 :::caution[npm / npx distribution is planned, not shipped]

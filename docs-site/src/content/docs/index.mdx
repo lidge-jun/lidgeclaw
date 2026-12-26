@@ -97,21 +97,21 @@ CodexClaw is a separate, unofficial project.
   </div>
 </div>
 
-_The terminal above uses the `cxc` CLI. Every install has one: the plugin payload ships a
-dispatcher (`node "<pluginRoot>/bin/cursorclaw.mjs" …`), and a repo checkout can put `cxc` on `PATH`. See
+_The terminal above uses the `crc` CLI. Every install has one: the plugin payload ships a
+dispatcher (`node "<pluginRoot>/bin/cursorclaw.mjs" …`), and a repo checkout can put `crc` on `PATH`. See
 [Installation](/codexclaw/getting-started/installation/)._
 
-**codexclaw** (`cxc`) is a single [OpenAI Codex](https://openai.com/codex) plugin. It reuses the
+**codexclaw** (`crc`) is a single [OpenAI Codex](https://openai.com/codex) plugin. It reuses the
 Codex runtime and adds development discipline on top: a `cxc-dev` work classifier, an IPABCD
-work loop driven by the `cxc` command and file state, multi-model subagent configuration over MCP, a shipped
+work loop driven by the `crc` command and file state, multi-model subagent configuration over MCP, a shipped
 GUI dashboard (built from the repo checkout until the bundled dashboard ships), and an optional
 detect-only [opencodex](https://github.com/lidge-jun/opencodex) provider bridge.
 
 It is not a Codex fork, not a harness, and not a provider proxy. Everything ships through the
 standard Codex plugin surfaces: skills, an MCP server, and local components. It registers
-[no lifecycle hook](/codexclaw/reference/hooks/). The `cxc`
+[no lifecycle hook](/codexclaw/reference/hooks/). The `crc`
 CLI has two tiers for v0.1.1: the marketplace payload ships a dispatcher (`bin/cursorclaw.mjs`) so
-every install has a terminal surface, and a repository checkout can additionally place `cxc` on
+every install has a terminal surface, and a repository checkout can additionally place `crc` on
 `PATH` (npm link or alias). The only
 scoped server exception is the opt-in loopback messenger bridge, which relays to
 stock `codex exec` and does not orchestrate subagents.
@@ -150,7 +150,7 @@ Codex runtime
 | Lifecycle hooks | none | codexclaw registers no Codex lifecycle hook. | [No lifecycle hooks](/codexclaw/reference/hooks/) |
 | MCP | <span class="cxc-badge cxc-badge--current">current</span> | Subagent model and prompt config: `subagents_get`, `subagents_set`, `catalog_list`. | [MCP Tools](/codexclaw/reference/api-mcp/) · [Subagents](/codexclaw/guides/subagents/) |
 | Components | <span class="cxc-badge cxc-badge--current">current</span> | 9 component packages: background jobs, config guard, ops, recall, PABCD state, provider bridge, subagent config, messenger bridge, skill search. GUI is separate. | [How It Works](/codexclaw/concepts/how-it-works/) |
-| `cxc` CLI | <span class="cxc-badge cxc-badge--current">current</span> | Payload dispatcher + PATH checkout bin: phase control, the loop, background jobs, recall, subagent settings and health checks. | [Commands](/codexclaw/reference/commands/) |
+| `crc` CLI | <span class="cxc-badge cxc-badge--current">current</span> | Payload dispatcher + PATH checkout bin: phase control, the loop, background jobs, recall, subagent settings and health checks. | [Commands](/codexclaw/reference/commands/) |
 | GUI | <span class="cxc-badge cxc-badge--current">current</span> | Dashboard (build from a repo checkout until bundled) plus opt-in loopback messenger bridge through `crc serve`; not a jaw-style orchestrator. | [GUI Dashboard](/codexclaw/guides/gui/) |
 
 </section>
@@ -169,7 +169,7 @@ codex plugin list
 ```
 
 The marketplace install activates the skills, the MCP server and the payload CLI dispatcher. When
-`cxc` is not on `PATH`, run `node "<pluginRoot>/bin/cursorclaw.mjs"` instead (see
+`crc` is not on `PATH`, run `node "<pluginRoot>/bin/cursorclaw.mjs"` instead (see
 [Installation](/codexclaw/getting-started/installation/)):
 
 ```bash

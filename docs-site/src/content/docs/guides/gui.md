@@ -9,7 +9,7 @@ repository checkout (see below).
 
 ## Launch
 
-Prerequisite: a source checkout with the `cxc` CLI activated
+Prerequisite: a source checkout with the `crc` CLI activated
 ([Installation](/codexclaw/getting-started/installation/) Track 3).
 
 ```bash

@@ -4,7 +4,7 @@ description: How the codexclaw skills, MCP server and CLI work with the .codexcl
 ---
 
 codexclaw is one plugin. Its manifest registers skills and an MCP server with Codex, and the payload
-ships the `cxc` command. State lives mostly in the project under `.codexclaw/`.
+ships the `crc` command. State lives mostly in the project under `.codexclaw/`.
 
 ```mermaid
 flowchart LR
@@ -34,7 +34,7 @@ a runtime loader. See the [Skills guide](/codexclaw/guides/skills/).
 ## No lifecycle hooks
 
 codexclaw registers no Codex lifecycle hook, so nothing runs around a command, an edit or a prompt.
-Checks happen when a `cxc` command runs:
+Checks happen when a `crc` command runs:
 
 | Moment | Command | What it checks |
 |---|---|---|
@@ -53,7 +53,7 @@ reads and writes role → model/prompt config in `.codexclaw/subagents.json`. Se
 
 ## CLI
 
-The `cxc` / `codexclaw` binary is a thin delegator over the compiled component CLIs:
+The `crc` / `codexclaw` binary is a thin delegator over the compiled component CLIs:
 `enable` / `disable` / `uninstall` / `status` / `config` route to config-guard, `doctor` / `reset` to
 cxc-ops, `orchestrate` / `freeze` / `metric` / `divergence` / `loop` / `goalplan` to
 pabcd-state, `chat` / `memory` to recall, `skill search` / `skill show` to skill-search, `map`
@@ -63,7 +63,7 @@ to the repo-map skill, `subagents` to subagent-config, `bg` to bg-wake, `provide
 
 The CLI has two tiers for v0.1.1. The marketplace payload ships its own dispatcher at
 `bin/cursorclaw.mjs`, so every install can run `node "<pluginRoot>/bin/cursorclaw.mjs" <command>`. Placing
-`cxc` itself on `PATH` is a repo-checkout convenience (npm link or a shell alias).
+`crc` itself on `PATH` is a repo-checkout convenience (npm link or a shell alias).
 
 ## Components
 

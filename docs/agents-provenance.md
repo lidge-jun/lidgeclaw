@@ -67,7 +67,7 @@ Fresh V2 call example (use only fields the live tool exposes):
 spawn_agent({ agent_type: "explorer", task_name: "explorer_<slug>", fork_turns: "none",
               message: "TASK: <role instructions + the concrete task>" })
 spawn_agent({ agent_type: "architect", task_name: "architect_<slug>", fork_turns: "none",
-              message: "CXC-ROLE: architect\n\n$cursorclaw:cxc-dev $cursorclaw:cxc-dev-architecture\n\nTASK: <role instructions + design or reflection packet>" })
+              message: "CXC-ROLE: architect\n\n$cxc-dev $cxc-dev-architecture\n\nTASK: <role instructions + design or reflection packet>" })
 spawn_agent({ agent_type: "worker",   task_name: "executor_<slug>", fork_turns: "none",
               message: "TASK: <executor instructions + scoped task>" })
 ```
@@ -76,7 +76,7 @@ V1 without `agent_type` uses a message or text items, without `task_name` or
 `fork_turns`. Attach the skills explicitly; for example:
 
 ```js
-spawn_agent({ message: "CXC-ROLE: architect\n\n$cursorclaw:cxc-dev $cursorclaw:cxc-dev-architecture\n\nTASK: Propose the design from the supplied sources. Read-only: no writes, child spawns or goal/FSM changes. Return decision IDs and file:line evidence." })
+spawn_agent({ message: "CXC-ROLE: architect\n\n$cxc-dev $cxc-dev-architecture\n\nTASK: Propose the design from the supplied sources. Read-only: no writes, child spawns or goal/FSM changes. Return decision IDs and file:line evidence." })
 ```
 
 Reuse the returned handle for plan reflection, and use a separate reviewer for
