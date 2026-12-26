@@ -43,6 +43,8 @@ Follows codexclaw v0.3.0 (`6e9a8187`). claudeclaw, cursorclaw and zclaw all move
 
 ### Fixed
 
+- Skill scripts such as the design lints and the PDF export run when a host reaches them through its symlinked skill folder. Before,
+  they exited 0 without doing anything.
 - claudeclaw agents and the `doctor`, `map` and `install-dev` commands load. Claude Code skipped them, because they were linked files.
 - The Claude install builds the components. Before, `crc` was missing or failed there.
 - Recall prefers a home that has Codex sessions. Before, a `~/.cursor/projects` folder made every search come back empty.

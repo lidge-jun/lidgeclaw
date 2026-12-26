@@ -29,3 +29,15 @@ a second run changed nothing. The real home folder was not touched.
 
 Installed through a local marketplace: 30 shared skills plus status, 4 agents and all commands load, `which crc` finds the plugin's
 own file, and `crc loop status` reports the session id of the session.
+
+## Known failures after the sync
+
+Three tests still fail, as they did before: F1 (dist freshness) and two L19 packaging tests. They expect compiled dist/ files in git, and
+.gitignore excludes dist/ here because the installer builds them.
+
+## Found late
+
+- Nine skill scripts, among them the design lints and the PDF export, compared their module URL with the unresolved command path. Hosts reach them through
+  a symlinked skill folder, so they exited 0 and did nothing. They now compare real paths. The upstream files have the same comparison.
+- An inventory fixture wrote a file through the skill symlinks into plugins/shared, and the file was committed. It is removed, and
+  the fixture now copies real files.

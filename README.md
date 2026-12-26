@@ -12,7 +12,7 @@
   <img src="https://img.shields.io/badge/runtime-Claude_Code-orange" alt="Claude Code runtime">
   <img src="https://img.shields.io/badge/skills-30-blue" alt="30 skills">
   <img src="https://img.shields.io/badge/hooks-0-blue" alt="0 hooks">
-  <img src="https://img.shields.io/badge/tests-0-lightgrey" alt="0 tests">
+  <img src="https://img.shields.io/badge/tests-2%2C990-lightgrey" alt="2,990 tests">
   <img src="https://img.shields.io/badge/upstream-codexclaw-red" alt="upstream codexclaw">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green" alt="MIT"></a>
 </p>

@@ -40,7 +40,7 @@ test("shipped skills do not name the owner's reference site", () => {
 test("directions are compared as box layouts and the critic checks the habit skeleton first", () => {
   const process = join(design, "references/direction/direction-process.md");
   // The budget is for the design process, so the host map pointer is not counted.
-  const size = Buffer.byteLength(text(process).replace(/^> On Claude Code, Cursor or ZCode.*\n\n/m, ""));
+  const size = Buffer.byteLength(text(process).replace(/^On Claude Code, Cursor or ZCode.*\n\n/m, ""));
   assert.ok(size <= 6325, String(size));
   const step = (n) => text(process).split(/^## /m).find((s) => s.startsWith(n + ".")).replace(/\s+/g, " ");
   assert.match(step(2), /one fresh low-cost subagent only the brief, without this skill, the record or your ideas/);
