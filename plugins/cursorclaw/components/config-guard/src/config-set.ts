@@ -50,7 +50,7 @@ export function resolveManagedKey(id: string): ManagedKey | { error: string } {
   if (entry) return entry;
   return {
     error:
-      `'${id}' is not a codexclaw-managed key. Run 'cxc config list' to see what can be set. ` +
+      `'${id}' is not a codexclaw-managed key. Run 'crc config list' to see what can be set. ` +
       "codexclaw edits only whitelisted keys, so it never becomes a general TOML editor.",
   };
 }
@@ -79,8 +79,8 @@ export function applyManagedKey(
     return {
       ok: false,
       reason:
-        "no readable install manifest under this codex home; run 'cxc enable' first. " +
-        "Without it there is nowhere to record the previous value, and 'cxc disable' could not revert this key.",
+        "no readable install manifest under this codex home; run 'crc enable' first. " +
+        "Without it there is nowhere to record the previous value, and 'crc disable' could not revert this key.",
     };
   }
 

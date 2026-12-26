@@ -1,7 +1,7 @@
 /**
  * steering.ts — transactional steering batches (WP14 / plan 090).
  *
- * `$crc-loop` promises that steering decisions are recorded with rationale and
+ * `$cxc-loop` promises that steering decisions are recorded with rationale and
  * evidence, and that steering weakening completion criteria is refused. A batch
  * either applies whole or not at all, and the fact of it is durable.
  *
@@ -17,6 +17,7 @@
 // 060 wp6: applyOps()가 두 integrity helper를 부르므로 두 이름을 함께 import한다. 뒤 이름을
 // 빼면 TS2304 두 건이고, 타입을 지운 런타임에서는 steering.test.ts 두 건이 ReferenceError로
 // 죽는다. 감사 라운드 2에서 감사관 두 기가 각자 사본에서 22개 중 2 fail을 재현했다.
+import { durableLabel } from "./state-root.ts";
 import {
   appendGoalplanLedger,
   goalplanDefinitionIntegrityReasons,
@@ -24,6 +25,7 @@ import {
   withGoalplanWriteLock,
   writeGoalplan,
   type Goalplan,
+  type CriterionSurface,
   type GoalplanCriterion,
   type GoalplanWorkPhase,
   type GoalplanWriteLockOptions,
@@ -41,10 +43,11 @@ export type SteerOp =
       kind: "add-criterion";
       scenario: string;
       /** schemaVersion 2 requires this. Defaulted to "logic" at parse time. */
-      surface?: "logic" | "web" | "tui";
+      surface?: CriterionSurface;
+      presented?: "native";
       expectedEvidence?: string;
     }
-  | { kind: "add-work-phase"; id: string; title: string; dependsOn?: string[] };
+  | { kind: "add-work-phase"; id: string; title: string; dependsOn?: string[]; criteriaIds?: string[] };
 
 export interface SteerBatch {
   idempotencyKey: string;
@@ -83,7 +86,7 @@ function validateBatch(batch: unknown): SteerBatch | { error: string } {
     return { error: "ops must be a non-empty array — a batch with nothing to do has nothing to record" };
   }
   const ops: SteerOp[] = [];
-  const SURFACES: ReadonlySet<string> = new Set(["logic", "web", "tui"]);
+  const SURFACES: ReadonlySet<string> = new Set(["logic", "web", "tui", "desktop"]);
   for (const [i, raw] of (b.ops as unknown[]).entries()) {
     if (typeof raw !== "object" || raw === null) return { error: `ops[${i}] must be an object` };
     const op = raw as Record<string, unknown>;
@@ -105,12 +108,19 @@ function validateBatch(batch: unknown): SteerBatch | { error: string } {
         return { error: `ops[${i}] is an add-criterion without a scenario` };
       }
       if (op.surface !== undefined && (typeof op.surface !== "string" || !SURFACES.has(op.surface))) {
-        return { error: `ops[${i}].surface must be "logic", "web", or "tui"` };
+        return { error: `ops[${i}].surface must be "logic", "web", "tui", or "desktop"` };
+      }
+      if (op.presented !== undefined && op.presented !== "native") {
+        return { error: `ops[${i}].presented must be "native"` };
+      }
+      if (op.presented === "native" && op.surface !== "desktop") {
+        return { error: `ops[${i}].presented "native" requires surface "desktop"` };
       }
       ops.push({
         kind: "add-criterion",
         scenario: op.scenario.trim(),
-        surface: (op.surface as "logic" | "web" | "tui" | undefined) ?? "logic",
+        surface: (op.surface as CriterionSurface | undefined) ?? "logic",
+        ...(op.presented === "native" ? { presented: "native" as const } : {}),
         expectedEvidence: typeof op.expectedEvidence === "string" ? op.expectedEvidence.trim() : "",
       });
       continue;
@@ -133,7 +143,17 @@ if (dependsOn.some((id) => id.length === 0)) {
 if (new Set(dependsOn).size !== dependsOn.length) {
   return { error: `ops[${i}].dependsOn must not contain duplicate ids` };
 }
-ops.push({ kind: "add-work-phase", id: op.id, title: op.title.trim(), dependsOn });
+    // #314: the criteria this phase owns. Without them a criterion can never count as
+    // waiting on the decision this phase awaits, so IDLE Stop could not release.
+    const rawCriteriaIds = op.criteriaIds ?? [];
+    if (!Array.isArray(rawCriteriaIds)) {
+      return { error: `ops[${i}].criteriaIds must be an array of existing criterion ids` };
+    }
+    const criteriaIds = rawCriteriaIds.map((id) => typeof id === "string" ? id.trim() : "");
+    if (criteriaIds.some((id) => id.length === 0) || new Set(criteriaIds).size !== criteriaIds.length) {
+      return { error: `ops[${i}].criteriaIds must be distinct non-empty criterion ids` };
+    }
+    ops.push({ kind: "add-work-phase", id: op.id, title: op.title.trim(), dependsOn, ...(criteriaIds.length > 0 ? { criteriaIds } : {}) });
   }
   return {
     idempotencyKey: b.idempotencyKey as string,
@@ -199,6 +219,7 @@ function applyOps(plan: Goalplan, ops: SteerOp[]): { plan: Goalplan } | { error:
           id: `c-${maxId + 1}`,
           scenario,
           surface: op.surface ?? "logic",
+          ...(op.presented === "native" ? { presented: "native" as const } : {}),
           expectedEvidence: op.expectedEvidence ?? "",
           capturedEvidence: null,
           status: "open",
@@ -218,7 +239,7 @@ function applyOps(plan: Goalplan, ops: SteerOp[]): { plan: Goalplan } | { error:
       title: op.title,
       status: "pending",
       tasks: [],
-      criteriaIds: [],
+      criteriaIds: op.criteriaIds ?? [],
       ...(dependsOn.length > 0 ? { dependsOn } : {}),
     }];
     const phaseReasons = integrityReasons({ ...plan, criteria, workPhases: candidateWorkPhases });
@@ -301,7 +322,7 @@ export function applySteeringBatch(
         entry,
         warning:
           `the batch was applied but its ledger entry could not be written to `
-          + `.codexclaw/goalplans/${slug}/ledger.jsonl `
+          + `${durableLabel(cwd, "goalplans", slug, "ledger.jsonl")} `
           + `(${err instanceof Error ? err.message : String(err)}). `
           + `Re-running is a no-op because the key is recorded.`,
       };

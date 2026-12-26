@@ -1,4 +1,4 @@
-/** cxc serve API persistence contract, including a fresh server process. */
+/** crc serve API persistence contract, including a fresh server process. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";

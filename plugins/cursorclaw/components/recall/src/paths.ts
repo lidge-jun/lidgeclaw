@@ -11,13 +11,15 @@ import { join, resolve } from "node:path";
 
 /**
  * Corpus home for chat/memory search.
- * Order: CURSOR_HOME / CODEX_HOME / ~/.cursor (if projects exist) / ~/.codex / ~/.cursor.
+ * Order: CURSOR_HOME / CODEX_HOME / ~/.codex (if sessions exist) / ~/.cursor (if projects exist) / ~/.codex / ~/.cursor.
  */
 export function codexHome(env: Record<string, string | undefined> = process.env): string {
   const fromEnv = (env.CURSOR_HOME || env.CODEX_HOME || "").trim();
   if (fromEnv) return resolve(fromEnv);
   const cursor = join(homedir(), ".cursor");
   const codex = join(homedir(), ".codex");
+  // Only the Codex layout (sessions/YYYY/MM/DD) is indexed, so a home that has it wins.
+  if (existsSync(join(codex, "sessions"))) return codex;
   if (existsSync(join(cursor, "projects"))) return cursor;
   if (existsSync(codex)) return codex;
   return cursor;

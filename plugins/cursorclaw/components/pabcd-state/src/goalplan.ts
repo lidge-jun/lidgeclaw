@@ -1,7 +1,9 @@
+import { ensureDurableDir } from "./codexclaw-dir.ts";
+import { durableDir } from "./state-root.ts";
 /**
  * goalplan.ts — project-local durable goalplan substrate (lazygap_impl 030).
  *
- * `$crc-loop` is a prose contract today: "work-phase = one PABCD cycle, D closes to
+ * `$cxc-loop` is a prose contract today: "work-phase = one PABCD cycle, D closes to
  * IDLE, the agent self-advances." Nothing durable records WHAT the work-phases are,
  * which criteria gate completion, or what evidence each produced. This module gives
  * that prose a backbone: a slug-namespaced plan artifact + an append-only ledger.
@@ -30,12 +32,13 @@ import {
   writeFileSync,
   rmSync,
   writeSync,
+  linkSync,
 } from "node:fs";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { renameWithRetry } from "./atomic-write.ts";
-import { STATE_DIR } from "./state.ts";
 import { deriveSlug, type PlanFileHash } from "./freeze.ts";
 import type { SourceIdentity } from "./source-identity.ts";
+import type { ArtifactDigest } from "./source-receipt.ts";
 
 export const GOALPLANS_SUBDIR = "goalplans";
 export const GOALPLAN_FILE = "goalplan.json";
@@ -58,9 +61,8 @@ export const SUPPORTED_MAX_SCHEMA_VERSION = 3;
  * Deliberately NOT `SUPPORTED_MAX_SCHEMA_VERSION`: those two constants answer
  * different questions. The max is what this build can READ; this is what a fresh
  * plan should CLAIM. Defaulting to the max enrolled every new plan in the
- * schemaVersion >= 2 final-gate requirement, and no shipped verb opens a
- * `final_gate` review round to satisfy it — `review-round open` hardcodes
- * `purpose: "plan_audit"` and never parses a lane — so every new plan validated
+ *  * schemaVersion >= 2 final-gate requirement, and no command records that gate, so
+ * every new plan validated
  * with a reason its owner could not discharge and `update_goal complete` stayed
  * denied. v1's rules are the ones a user can actually finish (260830).
  */
@@ -72,7 +74,8 @@ export type CriterionStatus = "open" | "met";
  * What surface a criterion exercises. Drives whether the final gate demands a
  * QA receipt on top of a test receipt.
  */
-export type CriterionSurface = "logic" | "web" | "tui";
+export type CriterionSurface = "logic" | "web" | "tui" | "desktop";
+export type PresentedSurface = "native";
 export type TaskStatus = "pending" | "done";
 /**
  * `blocked` and `superseded` are both "not done" and neither counts as success.
@@ -95,6 +98,7 @@ export interface GoalplanCriterion {
    * quietly buy a QA exemption.
    */
   surface?: CriterionSurface;
+  presented?: PresentedSurface;
 }
 
 export interface GoalplanTask {
@@ -126,10 +130,24 @@ export interface GoalplanWorkPhase {
   criteriaIds: string[];
   /** Work-phase ids in this plan that must be `done` first; see GoalplanTask.dependsOn. */
   dependsOn?: string[];
+  /** Decision ids; any open target pauses this phase without changing status. */
+  awaitsDecision?: string[];
   /** why a `blocked` phase cannot proceed; cleared when it is unblocked. */
   blockedReason?: string;
   /** the phase that took over the work; required on a `superseded` phase. */
   supersededBy?: string;
+}
+
+export interface GoalplanDecision {
+  id: string;
+  question: string;
+  recommendation?: string;
+  /** Options offered with the question; when present, recommendation is one of them (#262). */
+  options?: string[];
+  status: "open" | "decided";
+  answer?: string;
+  askedAt: string;
+  decidedAt?: string;
 }
 
 export interface GoalplanHostLink {
@@ -218,6 +236,7 @@ export interface Goalplan {
   /** the durable work-phase cursor the FSM does NOT hold across a D-close. */
   activeWorkPhaseId: string | null;
   workPhases: GoalplanWorkPhase[];
+  decisions?: GoalplanDecision[];
   criteria: GoalplanCriterion[];
   host: GoalplanHostLink;
   /** review rounds, oldest first. Absent on plans created before 010. */
@@ -248,7 +267,9 @@ export type GoalplanLedgerEvent =
   // rolled past. Without these the observer's refusals left no trace at all —
   // the reviewer answered, the gate stayed shut, and nothing said why.
   | "review_signoff_ignored"
-  | "review_round_superseded";
+  | "review_round_superseded"
+  // crc loop init --supersede: why the session moved to another plan.
+  | "plan_superseded";
 
 export interface SteeringEntry {
   idempotencyKey: string;
@@ -300,8 +321,9 @@ function assertNotSymlink(path: string): void {
  */
 export function goalplanDir(cwd: string, slug: string): string {
   const safeSlug = validateGoalplanSlug(slug);
-  const projectRoot = resolve(cwd);
-  const stateRoot = resolve(projectRoot, STATE_DIR);
+  // 261020: the goalplan substrate is DURABLE and resolves through state-root.ts
+  // (<cwd>/.codexclaw in repo/local mode, the external project state dir otherwise).
+  const stateRoot = resolve(durableDir(cwd));
   const plansRoot = resolve(stateRoot, GOALPLANS_SUBDIR);
   const dir = resolve(plansRoot, safeSlug);
   if (!dir.startsWith(plansRoot + sep)) throw new Error("goalplan path escapes state root");
@@ -500,6 +522,53 @@ function reviveDependsOn(value: unknown): string[] | undefined | "invalid" {
   return ids;
 }
 
+function validIsoTime(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  const date = new Date(value);
+  return Number.isFinite(date.valueOf()) && date.toISOString() === value;
+}
+
+/** Absent stays absent; a present list must be non-empty, non-blank and distinct after trim. */
+function reviveDecisionOptions(value: unknown): string[] | undefined | "invalid" {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length === 0) return "invalid";
+  if (value.some((option) => typeof option !== "string" || !option.trim())) return "invalid";
+  const trimmed = (value as string[]).map((option) => option.trim());
+  if (new Set(trimmed).size !== trimmed.length) return "invalid";
+  return [...(value as string[])];
+}
+
+function reviveDecisions(value: unknown): GoalplanDecision[] | undefined | "invalid" {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value)) return "invalid";
+  const decisions: GoalplanDecision[] = [];
+  for (const item of value) {
+    if (typeof item !== "object" || item === null || Array.isArray(item)) return "invalid";
+    const d = item as Record<string, unknown>;
+    if (typeof d.id !== "string" || !LIFECYCLE_ID_RE.test(d.id)
+      || typeof d.question !== "string" || !d.question.trim()
+      || !validIsoTime(d.askedAt)
+      || (d.recommendation !== undefined && (typeof d.recommendation !== "string" || !d.recommendation.trim()))) return "invalid";
+    const options = reviveDecisionOptions(d.options);
+    if (options === "invalid") return "invalid";
+    if (options !== undefined && d.recommendation !== undefined
+      && !options.some((option) => option.trim() === (d.recommendation as string).trim())) return "invalid";
+    if (d.status === "open") {
+      if (d.answer !== undefined || d.decidedAt !== undefined) return "invalid";
+      decisions.push({ id: d.id, question: d.question, status: "open", askedAt: d.askedAt,
+        ...(d.recommendation === undefined ? {} : { recommendation: d.recommendation as string }),
+        ...(options === undefined ? {} : { options }) });
+    } else if (d.status === "decided") {
+      if (typeof d.answer !== "string" || !d.answer.trim() || !validIsoTime(d.decidedAt)) return "invalid";
+      decisions.push({ id: d.id, question: d.question, status: "decided", answer: d.answer,
+        askedAt: d.askedAt, decidedAt: d.decidedAt,
+        ...(d.recommendation === undefined ? {} : { recommendation: d.recommendation as string }),
+        ...(options === undefined ? {} : { options }) });
+    } else return "invalid";
+  }
+  return decisions;
+}
+
 /** Best-effort structural validation; a malformed object reads as absent (null). */
 function reviveGoalplan(parsed: unknown, expectedSlug?: string): Goalplan | null {
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
@@ -521,6 +590,8 @@ function reviveGoalplan(parsed: unknown, expectedSlug?: string): Goalplan | null
     if (typeof w.id !== "string" || typeof w.title !== "string") return null;
     const phaseDependsOn = reviveDependsOn(w.dependsOn);
     if (phaseDependsOn === "invalid") return null;
+    const awaitsDecision = reviveDependsOn(w.awaitsDecision);
+    if (awaitsDecision === "invalid") return null;
     const status: WorkPhaseStatus =
       w.status === "in_progress" || w.status === "done" || w.status === "blocked" || w.status === "superseded"
         ? w.status
@@ -544,6 +615,7 @@ function reviveGoalplan(parsed: unknown, expectedSlug?: string): Goalplan | null
       : [];
     const phase: GoalplanWorkPhase = { id: w.id, title: w.title, status, tasks, criteriaIds };
     if (phaseDependsOn !== undefined) phase.dependsOn = phaseDependsOn;
+    if (awaitsDecision !== undefined) phase.awaitsDecision = awaitsDecision;
     if (typeof w.blockedReason === "string") phase.blockedReason = w.blockedReason;
     if (typeof w.supersededBy === "string") phase.supersededBy = w.supersededBy;
     workPhases.push(phase);
@@ -561,9 +633,10 @@ function reviveGoalplan(parsed: unknown, expectedSlug?: string): Goalplan | null
       capturedEvidence: typeof cc.capturedEvidence === "string" ? cc.capturedEvidence : null,
       status: cc.status === "met" ? "met" : "open",
       // preserve only a known surface; missing and unknown both stay undefined
-      ...(cc.surface === "logic" || cc.surface === "web" || cc.surface === "tui"
+      ...(cc.surface === "logic" || cc.surface === "web" || cc.surface === "tui" || cc.surface === "desktop"
         ? { surface: cc.surface }
         : {}),
+      ...(cc.presented === "native" ? { presented: "native" } : {}),
     });
   }
 
@@ -575,6 +648,8 @@ function reviveGoalplan(parsed: unknown, expectedSlug?: string): Goalplan | null
   };
 
   const reviewRounds = reviveReviewRounds(o.reviewRounds);
+  const decisions = reviveDecisions(o.decisions);
+  if (decisions === "invalid") return null;
 
   const plan: Goalplan = {
     objective: o.objective,
@@ -589,6 +664,7 @@ function reviveGoalplan(parsed: unknown, expectedSlug?: string): Goalplan | null
   // Only attach the 010 fields when they are actually present, so a plan written
   // before this feature round-trips byte-identical.
   if (reviewRounds !== undefined) plan.reviewRounds = reviewRounds;
+  if (decisions !== undefined) plan.decisions = decisions;
   if (typeof o.activePlanAuditRoundId === "string") plan.activePlanAuditRoundId = o.activePlanAuditRoundId;
   if (typeof o.activeFinalGateRoundId === "string") plan.activeFinalGateRoundId = o.activeFinalGateRoundId;
   if (typeof o.schemaVersion === "number" && Number.isFinite(o.schemaVersion)) {
@@ -817,6 +893,7 @@ function firstInvalidField(parsed: unknown): string {
   for (const rawWp of o.workPhases) {
     const wp = rawWp as Record<string, unknown>;
     if (reviveDependsOn(wp.dependsOn) === "invalid") return "workPhases[].dependsOn";
+    if (reviveDependsOn(wp.awaitsDecision) === "invalid") return "workPhases[].awaitsDecision";
     for (const rawTask of Array.isArray(wp.tasks) ? wp.tasks : []) {
       if (typeof rawTask !== "object" || rawTask === null) continue;
       const task = rawTask as Record<string, unknown>;
@@ -834,8 +911,39 @@ function firstInvalidField(parsed: unknown): string {
   if (typeof o.host !== "object" || o.host === null || typeof (o.host as Record<string, unknown>).armed !== "boolean") {
     return "host (needs armed/armedAt/source)";
   }
+  if (reviveDecisions(o.decisions) === "invalid") return "decisions";
   if (o.steeringLog !== undefined && !Array.isArray(o.steeringLog)) return "steeringLog";
   return "(unknown)";
+}
+
+/** A create-only publication found an existing plan at the target. */
+export class GoalplanExistsError extends Error {
+  constructor(path: string) {
+    super("a goalplan already exists at " + path);
+    this.name = "GoalplanExistsError";
+  }
+}
+
+/**
+ * Create-only publication: hard-link the complete tmp file to the final name, which fails
+ * with EEXIST instead of replacing. Filesystems without hard links fall back to an
+ * exclusive (wx) copy, which has the same create-only guarantee.
+ */
+function publishExclusive(tmp: string, finalPath: string): void {
+  try {
+    linkSync(tmp, finalPath);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === "EEXIST") throw new GoalplanExistsError(finalPath);
+    if (code !== "EPERM" && code !== "ENOTSUP" && code !== "EXDEV") throw err;
+    try {
+      writeFileSync(finalPath, readFileSync(tmp), { flag: "wx", mode: 0o600 });
+    } catch (inner) {
+      if ((inner as NodeJS.ErrnoException)?.code === "EEXIST") throw new GoalplanExistsError(finalPath);
+      throw inner;
+    }
+  }
+  rmSync(tmp, { force: true });
 }
 
 /**
@@ -843,9 +951,10 @@ function firstInvalidField(parsed: unknown): string {
  * A new-plan create path may call this directly. A mutation of an existing plan
  * MUST call it inside withGoalplanWriteLock().
  */
-export function writeGoalplan(cwd: string, plan: Goalplan): void {
+export function writeGoalplan(cwd: string, plan: Goalplan, options: { exclusive?: boolean } = {}): void {
   validateGoalplanSlug(plan.slug);
   const dir = goalplanDir(cwd, plan.slug);
+  ensureDurableDir(cwd);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   // Recheck after creation to close the ordinary pre-existing symlink case.
   goalplanDir(cwd, plan.slug);
@@ -854,7 +963,13 @@ export function writeGoalplan(cwd: string, plan: Goalplan): void {
   const normalized: Goalplan = { ...plan, updatedAt: new Date().toISOString() };
   try {
     writeFileSync(tmp, JSON.stringify(normalized, null, 2), { mode: 0o600 });
-    renameWithRetry(tmp, finalPath);
+    if (options.exclusive) {
+      // 261020 (005 #7): a create must never replace a plan another checkout of the same
+      // project (or a state sync) published first. linkSync fails with EEXIST instead.
+      publishExclusive(tmp, finalPath);
+    } else {
+      renameWithRetry(tmp, finalPath);
+    }
   } catch (err) {
     try {
       rmSync(tmp, { force: true });
@@ -870,6 +985,7 @@ export function appendGoalplanLedger(cwd: string, slug: string, entry: GoalplanL
   validateGoalplanSlug(slug);
   if (entry.slug !== slug) throw new Error("goalplan ledger entry slug does not match target slug");
   const dir = goalplanDir(cwd, slug);
+  ensureDurableDir(cwd);
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   goalplanDir(cwd, slug);
   const path = goalplanLedgerPath(cwd, slug);
@@ -890,7 +1006,7 @@ export function appendGoalplanLedger(cwd: string, slug: string, entry: GoalplanL
 export interface NewGoalplanInput {
   objective: string;
   /** seeded acceptance criteria (e.g. from the freeze EvidenceBundle). */
-  criteria?: Array<{ scenario: string; expectedEvidence?: string; surface?: CriterionSurface }>;
+  criteria?: Array<{ scenario: string; expectedEvidence?: string; surface?: CriterionSurface; presented?: PresentedSurface }>;
   host?: Partial<GoalplanHostLink>;
   /**
    * The schemaVersion the new plan DECLARES. Absent means
@@ -926,6 +1042,7 @@ export function buildGoalplan(input: NewGoalplanInput): Goalplan {
     // schemaVersion 2 refuses an unclassified criterion. Defaulting to "logic"
     // is what makes init-time criteria constructible under v2 at all.
     surface: c.surface ?? "logic",
+    ...(c.presented === "native" ? { presented: "native" as const } : {}),
     expectedEvidence: c.expectedEvidence ?? "",
     capturedEvidence: null,
     status: "open",
@@ -975,11 +1092,21 @@ function taskDependenciesMet(phase: GoalplanWorkPhase, task: GoalplanTask): bool
   );
 }
 
+export function openDecisionIdsForPhase(plan: Goalplan, wp: GoalplanWorkPhase): string[] {
+  // Only a unique, decided target releases a reference. Missing/duplicate ids fail closed.
+  return [...new Set(wp.awaitsDecision ?? [])].filter((id) => {
+    const matches = (plan.decisions ?? []).filter((decision) => decision.id === id);
+    return !(matches.length === 1 && matches[0].status === "decided");
+  });
+}
+
+function workPhaseReadyConditionsMet(plan: Goalplan, wp: GoalplanWorkPhase): boolean {
+  return workPhaseDependenciesMet(plan, wp) && openDecisionIdsForPhase(plan, wp).length === 0;
+}
+
 function isRunnablePhase(plan: Goalplan, wp: GoalplanWorkPhase): boolean {
-  return (
-    (wp.status === "pending" || wp.status === "in_progress")
-    && workPhaseDependenciesMet(plan, wp)
-  );
+  return (wp.status === "pending" || wp.status === "in_progress")
+    && workPhaseReadyConditionsMet(plan, wp);
 }
 
 export function readyWorkPhases(plan: Goalplan): GoalplanWorkPhase[] {
@@ -1039,34 +1166,6 @@ function unmetTaskDependencyIds(phase: GoalplanWorkPhase, task: GoalplanTask): s
 }
 
 /**
- * Direct unmet-dependency reasons, independent of whether other work is ready.
- * This is derived data and never mutates the plan or appends a ledger row.
- */
-export function dependencyWaitReasons(plan: Goalplan): string[] {
-  const reasons: string[] = [];
-  for (const wp of remainingWorkPhases(plan)) {
-    const unmetPhaseDependencies = unmetPhaseDependencyIds(plan, wp);
-    if (unmetPhaseDependencies.length > 0) {
-      reasons.push(dependencyWaitReason(
-        `work-phase ${wp.id}`,
-        unmetPhaseDependencies.map((id) => describePhaseDependency(plan, id)),
-      ));
-    }
-    if (wp.status !== "pending" && wp.status !== "in_progress") continue;
-    for (const task of wp.tasks.filter((candidate) => candidate.status === "pending")) {
-      const unmetTaskDependencies = unmetTaskDependencyIds(wp, task);
-      if (unmetTaskDependencies.length > 0) {
-        reasons.push(dependencyWaitReason(
-          `task ${wp.id}/${task.id}`,
-          unmetTaskDependencies.map((id) => describeTaskDependency(wp, id)),
-        ));
-      }
-    }
-  }
-  return reasons;
-}
-
-/**
  * Derived runtime diagnosis only. It never mutates a phase/task and is never
  * appended to the historical ledger by itself.
  */
@@ -1089,6 +1188,8 @@ export function dependencyDeadlock(plan: Goalplan): DependencyDeadlock | null {
       reasons.push(
         `work-phase ${wp.id} is blocked${wp.blockedReason ? ` (${wp.blockedReason})` : ""}`,
       );
+      const decisionIds = openDecisionIdsForPhase(plan, wp);
+      if (decisionIds.length > 0) reasons.push(`work-phase ${wp.id} awaits decision ${decisionIds.join(", ")}`);
       continue;
     }
     const unmetPhaseDependencies = unmetPhaseDependencyIds(plan, wp);
@@ -1097,8 +1198,10 @@ export function dependencyDeadlock(plan: Goalplan): DependencyDeadlock | null {
         `work-phase ${wp.id}`,
         unmetPhaseDependencies.map((id) => describePhaseDependency(plan, id)),
       ));
-      continue;
     }
+    const decisionIds = openDecisionIdsForPhase(plan, wp);
+    if (decisionIds.length > 0) reasons.push(`work-phase ${wp.id} awaits decision ${decisionIds.join(", ")}`);
+    if (unmetPhaseDependencies.length > 0) continue;
     for (const task of wp.tasks.filter((candidate) => candidate.status === "pending")) {
       const unmetTaskDependencies = unmetTaskDependencyIds(wp, task);
       if (unmetTaskDependencies.length > 0) {
@@ -1112,12 +1215,162 @@ export function dependencyDeadlock(plan: Goalplan): DependencyDeadlock | null {
   return reasons.length > 0 ? { reasons } : null;
 }
 
+/**
+ * #314: when every remaining work phase waits on an open user decision, the unmet
+ * criteria no waiting phase lists are the only thing keeping IDLE Stop from
+ * releasing. Returns null when some remaining phase does not wait (or the plan is
+ * broken), so callers can tell "nothing waits" from "waits, but criteria are loose".
+ */
+export interface DecisionWait {
+  waitingPhaseIds: string[];
+  unlinkedCriterionIds: string[];
+}
+
+export function decisionWait(plan: Goalplan): DecisionWait | null {
+  // A plan with broken references must keep prompting the agent to repair it.
+  if (goalplanStructuralReasons(plan).length > 0) return null;
+  const remaining = remainingWorkPhases(plan);
+  if (remaining.length === 0) return null;
+  const byId = new Map(plan.workPhases.map((phase) => [phase.id, phase]));
+  const waiting = (phase: GoalplanWorkPhase, visiting: Set<string>): boolean => {
+    if (phase.status !== "pending" && phase.status !== "in_progress") return false;
+    if ((phase.awaitsDecision ?? []).some((id) => {
+      const matches = (plan.decisions ?? []).filter((decision) => decision.id === id);
+      return matches.length === 1 && matches[0].status === "open";
+    })) return true;
+    if (visiting.has(phase.id)) return false;
+    visiting.add(phase.id);
+    const result = (phase.dependsOn ?? []).some((id) => {
+      const dependency = byId.get(id);
+      return dependency !== undefined && dependency.status !== "done" && waiting(dependency, visiting);
+    });
+    visiting.delete(phase.id);
+    return result;
+  };
+  const waitingPhases = remaining.filter((phase) => waiting(phase, new Set()));
+  if (waitingPhases.length !== remaining.length) return null;
+  return {
+    waitingPhaseIds: waitingPhases.map((phase) => phase.id),
+    unlinkedCriterionIds: unmetCriteria(plan)
+      .filter((criterion) => !waitingPhases.some((phase) => phase.criteriaIds.includes(criterion.id)))
+      .map((criterion) => criterion.id),
+  };
+}
+
+/**
+ * #314: tie criteria to the work phase that owns them. A criterion only counts as
+ * waiting on a decision through a waiting phase's criteriaIds, and nothing else could
+ * set that list after the phase existed. Linking changes no completion rule: the
+ * criterion still has to be met with evidence for the E8 completion check.
+ */
+export function linkGoalplanCriteria(
+  plan: Goalplan,
+  workPhaseId: string,
+  criterionIds: string[],
+): GoalplanLifecycleResult {
+  const phaseId = workPhaseId.trim();
+  const ids = criterionIds.map((id) => id.trim());
+  if (!phaseId) return { kind: "rejected", reason: "--work-phase <id> is required" };
+  if (ids.length === 0) return { kind: "rejected", reason: "--criterion <id> is required" };
+  if (ids.some((id) => !id) || new Set(ids).size !== ids.length) {
+    return { kind: "rejected", reason: "--criterion requires distinct non-empty ids" };
+  }
+  const phase = plan.workPhases.find((wp) => wp.id === phaseId);
+  if (!phase) return { kind: "rejected", reason: `work phase '${phaseId}' is not in this plan` };
+  // Only a pending or in-progress phase can wait on a decision (decisionWait), so a link
+  // to a blocked, done or superseded phase could never release Stop.
+  if (phase.status !== "pending" && phase.status !== "in_progress") {
+    return { kind: "rejected", reason: `work phase '${phaseId}' is ${phase.status}; link the criterion to a pending or in-progress phase` };
+  }
+  const unknown = ids.filter((id) => !plan.criteria.some((criterion) => criterion.id === id));
+  if (unknown.length > 0) return { kind: "rejected", reason: `unknown criterion ${unknown.map((id) => `'${id}'`).join(", ")}` };
+  const added = ids.filter((id) => !phase.criteriaIds.includes(id));
+  if (added.length === 0) return { kind: "unchanged", plan, reason: `work phase '${phaseId}' already lists ${ids.join(", ")}` };
+  const next: Goalplan = { ...plan, workPhases: plan.workPhases.map((wp) => wp.id === phaseId
+    ? { ...wp, criteriaIds: [...wp.criteriaIds, ...added] } : wp) };
+  const reasons = goalplanDefinitionIntegrityReasons(next);
+  return reasons.length ? { kind: "rejected", reason: reasons.join("; ") } : { kind: "changed", plan: next };
+}
+
 const LIFECYCLE_ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 export type GoalplanLifecycleResult =
   | { kind: "changed"; plan: Goalplan }
   | { kind: "unchanged"; plan: Goalplan; reason: string }
   | { kind: "rejected"; reason: string };
+
+export function askGoalplanDecision(
+  plan: Goalplan,
+  input: { id: string; question: string; recommendation?: string; options?: string[]; workPhaseIds: string[]; criterionIds?: string[]; askedAt: string },
+): GoalplanLifecycleResult {
+  const id = input.id.trim();
+  const question = input.question.trim();
+  const recommendation = input.recommendation?.trim();
+  const workPhaseIds = input.workPhaseIds.map((phaseId) => phaseId.trim());
+  if (!LIFECYCLE_ID_RE.test(id)) return { kind: "rejected", reason: "decision id must be a short lowercase id, e.g. dec-1" };
+  if (!question) return { kind: "rejected", reason: "decision question must not be empty" };
+  if (input.recommendation !== undefined && !recommendation) return { kind: "rejected", reason: "decision recommendation must not be empty" };
+  const options = input.options?.map((option) => option.trim());
+  if (options !== undefined) {
+    if (options.length === 0) return { kind: "rejected", reason: "decision options must not be empty" };
+    if (options.some((option) => !option)) return { kind: "rejected", reason: "decision options must be non-empty text" };
+    const repeated = options.find((option, index) => options.indexOf(option) !== index);
+    if (repeated !== undefined) return { kind: "rejected", reason: `duplicate decision option '${repeated}'` };
+    if (recommendation !== undefined && !options.includes(recommendation)) {
+      return { kind: "rejected", reason: "decision recommendation must be one of the options" };
+    }
+  }
+  if (!validIsoTime(input.askedAt)) return { kind: "rejected", reason: "decision askedAt must be an ISO timestamp" };
+  if (plan.decisions?.some((decision) => decision.id === id)) return { kind: "rejected", reason: `decision '${id}' is already in this plan` };
+  const duplicate = plan.decisions?.find((decision) => decision.status === "open" && decision.question.trim() === question);
+  if (duplicate) return { kind: "rejected", reason: `question is already open as decision '${duplicate.id}'` };
+  if (workPhaseIds.some((phaseId) => !phaseId) || new Set(workPhaseIds).size !== workPhaseIds.length) {
+    return { kind: "rejected", reason: "--work-phase requires distinct non-empty ids" };
+  }
+  for (const phaseId of workPhaseIds) {
+    const phase = plan.workPhases.find((wp) => wp.id === phaseId);
+    if (!phase) return { kind: "rejected", reason: `work phase '${phaseId}' is not in this plan` };
+    if (phase.status === "done" || phase.status === "superseded") {
+      return { kind: "rejected", reason: `work phase '${phaseId}' is ${phase.status} and cannot await a decision` };
+    }
+  }
+  const decision: GoalplanDecision = { id, question, status: "open", askedAt: input.askedAt,
+    ...(recommendation === undefined ? {} : { recommendation }),
+    ...(options === undefined ? {} : { options }) };
+  let next: Goalplan = { ...plan, decisions: [...(plan.decisions ?? []), decision],
+    workPhases: plan.workPhases.map((wp) => workPhaseIds.includes(wp.id)
+      ? { ...wp, awaitsDecision: [...(wp.awaitsDecision ?? []), id] } : wp) };
+  const criterionIds = input.criterionIds ?? [];
+  if (criterionIds.length > 0) {
+    if (workPhaseIds.length === 0) {
+      return { kind: "rejected", reason: "--criterion needs --work-phase: name the phase that waits on this decision" };
+    }
+    for (const phaseId of workPhaseIds) {
+      const linked = linkGoalplanCriteria(next, phaseId, criterionIds);
+      if (linked.kind === "rejected") return linked;
+      next = linked.plan;
+    }
+  }
+  const reasons = goalplanDefinitionIntegrityReasons(next);
+  return reasons.length ? { kind: "rejected", reason: reasons.join("; ") } : { kind: "changed", plan: next };
+}
+
+export function decideGoalplanDecision(
+  plan: Goalplan, id: string, answer: string, decidedAt: string,
+): GoalplanLifecycleResult {
+  const matches = (plan.decisions ?? []).filter((candidate) => candidate.id === id.trim());
+  if (matches.length === 0) return { kind: "rejected", reason: `decision '${id.trim()}' is not in this plan` };
+  if (matches.length > 1) return { kind: "rejected", reason: `decision id '${id.trim()}' is ambiguous (${matches.length} entries); repair the plan first` };
+  const decision = matches[0];
+  if (!answer.trim()) return { kind: "rejected", reason: "decision answer must not be empty" };
+  if (!validIsoTime(decidedAt)) return { kind: "rejected", reason: "decision decidedAt must be an ISO timestamp" };
+  if (decision.status === "decided") return decision.answer === answer.trim()
+    ? { kind: "unchanged", plan, reason: `decision '${id.trim()}' is already decided` }
+    : { kind: "rejected", reason: `decision '${id.trim()}' already has a different answer` };
+  const next: Goalplan = { ...plan, decisions: plan.decisions!.map((candidate) => candidate.id === decision.id
+    ? { ...candidate, status: "decided" as const, answer: answer.trim(), decidedAt } : candidate) };
+  return { kind: "changed", plan: next };
+}
 
 export function addGoalplanTask(
   plan: Goalplan,
@@ -1309,10 +1562,26 @@ export function goalplanDefinitionIntegrityReasons(plan: Goalplan): string[] {
   for (const id of duplicateIds(plan.workPhases.map((phase) => phase.id))) {
     reasons.push(`duplicate work phase id '${id}' makes dependency references ambiguous`);
   }
+  const decisionsById = new Map((plan.decisions ?? []).map((decision) => [decision.id, decision]));
+  for (const id of duplicateIds((plan.decisions ?? []).map((decision) => decision.id))) {
+    reasons.push(`duplicate decision id '${id}' makes awaitsDecision references ambiguous`);
+  }
+  for (const phase of plan.workPhases) {
+    for (const id of duplicateIds(phase.awaitsDecision ?? [])) {
+      reasons.push(`work phase ${phase.id} awaits decision '${id}' more than once`);
+    }
+    for (const id of new Set(phase.awaitsDecision ?? [])) {
+      const decision = decisionsById.get(id);
+      if (!decision) reasons.push(`work phase ${phase.id} awaits unknown decision '${id}'`);
+      else if (phase.status === "done" && decision.status === "open") {
+        reasons.push(`work phase ${phase.id} is done while decision ${id} is open`);
+      }
+    }
+  }
   for (const phase of plan.workPhases) {
     // 감사 라운드 1 BLOCKER 1: 같은 참조를 여러 번 쓴 dependsOn이 같은 사유를 반복하면
-    // goal-gate의 slice(0, 4)가 한 문장으로 네 칸을 채워 다른 진단을 가린다. wp2 reviver는
-    // 중복 원소를 거부하지 않으므로(goalplan.ts:466-475) 여기서 첫 등장 순서를 지켜 줄인다.
+    // 다른 진단이 묻힌다. wp2 reviver는
+    // 중복 원소를 거부하지 않으므로 여기서 첫 등장 순서를 지켜 줄인다.
     for (const dependencyId of new Set(phase.dependsOn ?? [])) {
       if (dependencyId === phase.id) reasons.push(`work phase ${phase.id} depends on itself`);
       else if (!phaseIds.has(dependencyId)) {
@@ -1344,7 +1613,7 @@ export function goalplanDefinitionIntegrityReasons(plan: Goalplan): string[] {
     // these two rules version-independent so the new v1 default would not lose
     // them, and that recommendation was tried and REVERTED: v1/v2 plans are
     // deliberately exempt because they were written before the rule existed
-    // (`goalplan-integrity.test.ts:163`, `goal-gate.test.ts:394`). Applying it
+    // (`goalplan-integrity.test.ts`). Applying it
     // retroactively made an existing v1 plan with a legacy done task suddenly
     // un-completable — the exact class of surprise blocker this unit removes.
     // The coverage the default path gives up is bounded: `complete-task` always
@@ -1418,14 +1687,15 @@ export interface GoalplanValidation {
  * Everything the v2 checks need that a pure function cannot reach: the current
  * tree state and the evidence receipts. Passed in rather than imported so the
  * validator stays testable and so its IO failures surface as reasons instead of
- * exceptions — an exception would land in goal-gate's outer catch, which fails
- * open on purpose for unexpected errors and would silently open the gate.
+ * exceptions.
  */
 export interface GoalplanValidationCtx {
   cwd: string;
   captureSourceIdentity: (cwd: string) => SourceIdentity;
   compareSource: (a: SourceIdentity, b: SourceIdentity) => { kind: "same" | "different" | "unavailable"; detail?: string; reason?: string };
-  readReceipt: (path: string, expectedKind: "test" | "qa") => { sourceIdentity: SourceIdentity } | { error: string };
+  readReceipt: (path: string, expectedKind: "test" | "qa") =>
+    | { sourceIdentity: SourceIdentity; artifactManifest?: ArtifactDigest[] }
+    | { error: string };
 }
 
 /** Absent schemaVersion means 1; the marker can only raise the answer. */
@@ -1434,14 +1704,18 @@ export function effectiveSchemaVersion(plan: Goalplan, markerPresent: boolean): 
   return markerPresent ? Math.max(declared, 2) : declared;
 }
 
-/** True when any criterion in the WHOLE plan exercises a visual surface. */
+/**
+ * True when any criterion in the WHOLE plan needs QA evidence: a visual surface
+ * (web, tui) or a native desktop surface, whose UI, bundled-runtime and packaging
+ * rows are QA verdicts rather than unit tests.
+ */
 export function computeQaRequired(plan: Goalplan): boolean {
-  return plan.criteria.some((c) => c.surface === "web" || c.surface === "tui");
+  return plan.criteria.some((c) => c.surface === "web" || c.surface === "tui" || c.surface === "desktop");
 }
 
 /**
  * Quality gate (E8): validates a goalplan for goal completion (called by
- * GOAL-COMPLETE-GATE-01 in goal-gate.ts, NOT during D-close).
+ * `crc loop finish`, NOT during D-close).
  *
  * GOAL-COMPLETE-GATE-01 (260709): an EMPTY plan (no work phases AND no criteria) FAILS.
  * `isGoalplanComplete` is vacuously true for `loop init`-only artifacts, which let the
@@ -1461,15 +1735,14 @@ export function validateGoalplan(plan: Goalplan, ctx?: GoalplanValidationCtx): G
     };
   }
   // Structure before progress: a plan whose references are broken cannot be judged
-  // on its completion state, and goal-gate shows only the first four reasons
-  // (goal-gate.ts slice(0, 4)) - so the repairable ones come first.
+  // on its completion state, so the repairable reasons come first.
   reasons.push(
     ...goalplanDefinitionIntegrityReasons(plan),
     ...goalplanDependencyCompletionReasons(plan),
   );
   if (plan.workPhases.length === 0 && plan.criteria.length === 0) {
     reasons.push(
-      "plan is empty: no workPhases[] and no criteria[] registered — fill the goalplan (schema in $crc-loop) before the E8 gate can certify completion",
+      "plan is empty: no workPhases[] and no criteria[] registered — fill the goalplan (schema in $cxc-loop) before the E8 gate can certify completion",
     );
   }
   for (const c of plan.criteria) {
@@ -1531,6 +1804,25 @@ function supersededIntegrityReasons(plan: Goalplan): string[] {
   return out;
 }
 
+/**
+ * Every E8 reason that means the plan itself is broken, as opposed to work that is
+ * simply not finished yet. The IDLE decision release refuses any of these so the
+ * agent keeps being prompted to repair the plan.
+ */
+export function goalplanStructuralReasons(plan: Goalplan): string[] {
+  const reasons: string[] = [];
+  if (typeof plan.schemaVersion === "number" && plan.schemaVersion > SUPPORTED_MAX_SCHEMA_VERSION) {
+    reasons.push(`schemaVersion ${plan.schemaVersion} is newer than this build supports`);
+  }
+  reasons.push(...goalplanDefinitionIntegrityReasons(plan), ...goalplanDependencyCompletionReasons(plan));
+  for (const c of plan.criteria) {
+    if (c.status === "met" && (c.capturedEvidence ?? "").trim().length === 0) reasons.push(`criterion ${c.id} marked met but has no captured evidence`);
+  }
+  for (const wp of doneWorkPhasesWithPendingTasks(plan)) reasons.push(`work phase ${wp.id} is marked done but still has open task(s)`);
+  reasons.push(...supersededIntegrityReasons(plan));
+  return reasons;
+}
+
 /** Marker path: promotion to v2 is recorded outside the plan file as well. */
 export function schemaMarkerPath(cwd: string, slug: string): string {
   return join(goalplanDir(cwd, slug), "schema-v2.marker");
@@ -1564,17 +1856,12 @@ function finalGateReasons(plan: Goalplan, ctx?: GoalplanValidationCtx): string[]
   const out: string[] = [];
   for (const c of plan.criteria) {
     if (c.surface === undefined) {
-      out.push(`criterion ${c.id} has no valid surface ("logic" | "web" | "tui") — schemaVersion 2 requires it, since an unclassified criterion would silently escape the QA requirement`);
+      out.push(`criterion ${c.id} has no valid surface ("logic" | "web" | "tui" | "desktop") — schemaVersion 2 requires it, since an unclassified criterion would silently escape the QA requirement`);
     }
   }
   const gate = plan.finalGate;
   if (!gate) {
-    // No verb in this build opens a `final_gate` round: `review-round open`
-    // hardcodes `purpose: "plan_audit"` (review-round-cli.ts) and its parser has
-    // no `--lane`. The old text named `--lane final_gate` anyway, so a reader who
-    // followed it opened a plan_audit round that roundReasons below then refused
-    // for being a plan audit — one dead end pointing at another. Say the true
-    // state and name the escape that exists (260830).
+    // No command records a final gate, so name the fact instead of a way that fails.
     out.push(
       `schemaVersion ${version} requires an approved finalGate, and no command in ` +
         "this build opens a final-gate review round - either record the gate " +
@@ -1618,6 +1905,20 @@ function roundReasons(plan: Goalplan, gate: FinalGateState): string[] {
   return out;
 }
 
+function desktopArtifactCriterionIds(plan: Goalplan): string[] {
+  return plan.criteria
+    .filter((criterion) => criterion.surface === "desktop" && criterion.presented !== "native")
+    .map((criterion) => criterion.id);
+}
+
+function hasArtifactIdentityForCriterion(manifest: ArtifactDigest[] | undefined, criterionId: string): boolean {
+  return Array.isArray(manifest) && manifest.some((entry) =>
+    entry.kind === "artifact-identity"
+      && entry.path.split(/[\\/]/).pop() === "artifact-identity.json"
+      && entry.criterionIds?.includes(criterionId) === true,
+  );
+}
+
 /**
  * Every identity in play must describe the same tree: the tree right now, the
  * one the gate recorded, the one each receipt was produced against, and the one
@@ -1647,7 +1948,7 @@ function identityReasons(plan: Goalplan, gate: FinalGateState, ctx: GoalplanVali
       out.push(`${label} path is missing`);
       continue;
     }
-    let receipt: { sourceIdentity: SourceIdentity } | { error: string };
+    let receipt: { sourceIdentity: SourceIdentity; artifactManifest?: ArtifactDigest[] } | { error: string };
     try {
       receipt = ctx.readReceipt(path, kind);
     } catch (err) {
@@ -1657,6 +1958,13 @@ function identityReasons(plan: Goalplan, gate: FinalGateState, ctx: GoalplanVali
     if ("error" in receipt) {
       out.push(`${label} is not usable: ${receipt.error}`);
       continue;
+    }
+    if (kind === "qa") {
+      for (const criterionId of desktopArtifactCriterionIds(plan)) {
+        if (!hasArtifactIdentityForCriterion(receipt.artifactManifest, criterionId)) {
+          out.push(`the QA receipt artifactManifest has no artifact-identity.json entry for desktop criterion ${criterionId}`);
+        }
+      }
     }
     named.push([label, receipt.sourceIdentity]);
   }
@@ -1760,8 +2068,11 @@ export function closeFixedWorkPhase(
   // status alone let a target through whose dependency turned blocked after the
   // marker was written — advanceWorkPhase() answers no_active there, and recovery
   // must not answer ok.
-  if (!workPhaseDependenciesMet(plan, current)) {
-    return { kind: "dependencies_unmet", unmet: unmetPhaseDependencyIds(plan, current) };
+  if (!workPhaseReadyConditionsMet(plan, current)) {
+    return { kind: "dependencies_unmet", unmet: [
+      ...unmetPhaseDependencyIds(plan, current),
+      ...openDecisionIdsForPhase(plan, current).map((id) => `decision:${id}`),
+    ] };
   }
 
   // CYCLE-COMPLETION-01, unchanged wording and unchanged variant: an open task keeps
@@ -1788,10 +2099,10 @@ export function closeFixedWorkPhase(
   let next: { id: string } | undefined;
   if (recordedNext === undefined) {
     const after = closedWorkPhases.slice(currentIdx + 1).find(
-      (wp) => wp.status === "pending" && workPhaseDependenciesMet(closedPlan, wp),
+      (wp) => wp.status === "pending" && isRunnablePhase(closedPlan, wp),
     );
     next = after ?? closedWorkPhases.slice(0, currentIdx).find(
-      (wp) => wp.status === "pending" && workPhaseDependenciesMet(closedPlan, wp),
+      (wp) => wp.status === "pending" && isRunnablePhase(closedPlan, wp),
     );
   } else if (recordedNext === null) {
     next = undefined;
@@ -1836,11 +2147,11 @@ export function closeFixedWorkPhase(
       // and it can only do that against a normalized cursor.
       next = closedWorkPhases.find(
         (wp) => wp.id === plan.activeWorkPhaseId && wp.id !== workPhaseId
-          && wp.status === "in_progress" && workPhaseDependenciesMet(closedPlan, wp),
+          && wp.status === "in_progress" && workPhaseReadyConditionsMet(closedPlan, wp),
       );
     } else if (named.status !== "pending" && named.status !== "in_progress") {
       return { kind: "successor_lost", successorId: recordedNext, reason: "not_runnable" };
-    } else if (!workPhaseDependenciesMet(closedPlan, named)) {
+    } else if (!workPhaseReadyConditionsMet(closedPlan, named)) {
       return { kind: "successor_lost", successorId: recordedNext, reason: "dependencies_unmet" };
     } else {
       next = named;
@@ -1875,7 +2186,7 @@ export function closeFixedWorkPhase(
  */
 /**
  * §53: what a resume should do when the fixed target is gone from the plan but the
- * marker still names a successor. Shared by the CLI and the chat path, because a
+ * marker still names a successor. Kept here, because a
  * decision this subtle drifted between the two the moment it lived in one of them.
  *
  * The gates mirror closeFixedWorkPhase(): a phase that is blocked, superseded, or
@@ -1890,7 +2201,7 @@ export function absentSuccessorDetail(
     ? "is gone too"
     : reason === "not_runnable"
       ? "can no longer be started"
-      : "now waits for another work-phase";
+      : "now waits for a prerequisite or decision";
 }
 
 export type ResumeAbsentTargetResult =
@@ -1919,7 +2230,7 @@ export function resumeAbsentTarget(
   // successor waiting on the same unmet dependency was refused with the target present and
   // activated with it gone. A dangling dependsOn reads as not-done here by design, and the
   // pending branch already refused that plan.
-  if (!workPhaseDependenciesMet(plan, named)) {
+  if (!workPhaseReadyConditionsMet(plan, named)) {
     return { kind: "successor_lost", successorId: recordedNext, reason: "dependencies_unmet" };
   }
   // Running: the activation happened too, but only if the cursor agrees. §45 established
@@ -2009,11 +2320,11 @@ export function effectiveActiveWorkPhaseId(plan: Goalplan): string | null {
     if (cur && isRunnablePhase(plan, cur)) return cur.id;
   }
   const inProgress = plan.workPhases.find(
-    (wp) => wp.status === "in_progress" && workPhaseDependenciesMet(plan, wp),
+    (wp) => wp.status === "in_progress" && isRunnablePhase(plan, wp),
   );
   if (inProgress) return inProgress.id;
   const pending = plan.workPhases.find(
-    (wp) => wp.status === "pending" && workPhaseDependenciesMet(plan, wp),
+    (wp) => wp.status === "pending" && isRunnablePhase(plan, wp),
   );
   return pending?.id ?? null;
 }

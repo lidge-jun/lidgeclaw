@@ -3,7 +3,7 @@
  *
  * We stay zero-new-dep (no react-router): the app has a handful of routes, so a
  * `#/path` hash + a subscribe hook is enough and works from a static file:// or
- * the cxc serve origin without server-side route config.
+ * the crc serve origin without server-side route config.
  */
 import { useEffect, useState } from "react";
 

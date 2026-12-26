@@ -1,5 +1,5 @@
 /**
- * server.ts — cxc serve HTTP server (messenger-bridge Phase 1).
+ * server.ts — crc serve HTTP server (messenger-bridge Phase 1).
  *
  * One loopback port serving: the built GUI (static, SPA fallback), a JSON API
  * (route registry — later phases append routes without touching this file),
@@ -24,7 +24,7 @@ export interface ApiCtx {
   db: BridgeDb;
   cwd: string;
   version: string;
-  // Present when cxc serve runs a live bridge; absent in GUI-only/dev mode.
+  // Present when crc serve runs a live bridge; absent in GUI-only/dev mode.
   controller?: BridgeControllerLike;
 }
 

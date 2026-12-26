@@ -73,7 +73,7 @@ test("search plain output includes footer pointer and raw url", async (t) => {
   assert.equal(code, 0);
   assert.match(cap.out(), /telegram-send \(jaw/);
   assert.match(cap.out(), /raw\.githubusercontent\.com/);
-  assert.match(cap.out(), /cxc skill show/);
+  assert.match(cap.out(), /crc skill show/);
 });
 
 test("show prepends the adapter preamble to the fetched body", async (t) => {
@@ -83,8 +83,8 @@ test("show prepends the adapter preamble to the fetched body", async (t) => {
   const code = await main(["show", "telegram-send"], fetchWith({ [bodyUrl]: "# Telegram Send\nbody" }));
   assert.equal(code, 0);
   const out = cap.out();
-  assert.match(out, /codexclaw external skill adapter/);
-  assert.match(out, /cxc-dev\) always wins/);
+  assert.match(out, /cursorclaw external skill adapter/);
+  assert.match(out, /cxc-dev skill always wins/);
   assert.match(out, /# Telegram Send/);
   assert.ok(out.indexOf("external skill adapter") < out.indexOf("# Telegram Send"));
 });
@@ -101,5 +101,5 @@ test("no command prints usage", async (t) => {
   const cap = captureStdout(t);
   const code = await main([], fetchWith());
   assert.equal(code, 0);
-  assert.match(cap.out(), /cxc skill/);
+  assert.match(cap.out(), /crc skill/);
 });

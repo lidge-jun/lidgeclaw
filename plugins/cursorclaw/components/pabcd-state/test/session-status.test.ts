@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, readFileSync, existsSync, utimesSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, readFileSync, existsSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,7 +22,7 @@ function fixture(t: { after: (fn: () => void) => void }) {
   db.prepare("INSERT INTO threads VALUES (?, ?, 0, 'vscode')").run(id, cwd);
   db.close();
   t.after(() => rmSync(base, { recursive: true, force: true }));
-  const env: NodeJS.ProcessEnv = { ...process.env, CURSOR_HOME: home, CODEX_SQLITE_HOME: home, CODEX_THREAD_ID: id };
+  const env: NodeJS.ProcessEnv = { ...process.env, CODEX_HOME: home, CODEX_SQLITE_HOME: home, CODEX_THREAD_ID: id };
   delete env.CURSORCLAW_SESSION_ID;
   delete env.CURSOR_CONVERSATION_ID;
   const run = (args: string[], binary = cli, overrides: NodeJS.ProcessEnv = {}) => {
@@ -104,7 +104,6 @@ test("repository and installed-payload dispatch session recovery end to end", t 
     assert.equal(JSON.parse(current.stdout).sessionId, id);
     const bound = run(["session", "bind", "--json"], binary);
     assert.equal(bound.status, 0, bound.stderr + bound.stdout);
-    assert.equal(JSON.parse(bound.stdout).hooksVerified, false);
     const status = run(["orchestrate", "status", "--json"], binary);
     assert.equal(status.status, 0, status.stderr + status.stdout);
     assert.equal(JSON.parse(status.stdout).phase, "IDLE");
@@ -113,18 +112,38 @@ test("repository and installed-payload dispatch session recovery end to end", t 
   assert.ok(existsSync(resolve(cwd, ".codexclaw", "sessions", `${id}.json`)));
 });
 
-test("Cursor conversation id selects status without Codex SQLite or latest-file", t => {
+test("status reports corrupt state instead of a clean IDLE", t => {
   const { cwd, run } = fixture(t);
-  writeState(cwd, { ...defaultState(id), phase: "P" });
-  writeState(cwd, { ...defaultState(other), phase: "B" });
-  const parent = join(cwd, ".codexclaw", "sessions", `${other}.json`);
-  utimesSync(parent, new Date(2000000000000), new Date(2000000000000));
-  const r = run(["orchestrate", "status", "--json"], cli, {
-    CODEX_THREAD_ID: undefined,
-    CURSOR_CONVERSATION_ID: id,
-  });
-  assert.equal(r.status, 0, r.stderr + r.stdout);
-  assert.equal(JSON.parse(r.stdout).sessionId, id);
-  assert.equal(JSON.parse(r.stdout).phase, "P");
-  assert.equal(JSON.parse(r.stdout).selection, "native");
+  const path = join(cwd, ".codexclaw", "sessions", id + ".json");
+  mkdirSync(join(cwd, ".codexclaw", "sessions"), { recursive: true });
+  for (const broken of ["{", '{"phase":"Z","sessionId":"' + id + '"}', '{"phase":"B","sessionId":"' + other + '"}']) {
+    writeFileSync(path, broken);
+    for (const [args, env] of [[[], {}], [["--session", id], {}], [["--session", id], { CODEX_THREAD_ID: undefined }], [[], { CODEX_THREAD_ID: undefined }]] as const) {
+      const text = run(["orchestrate", "status", ...args], cli, env);
+      assert.equal(text.status, 1, broken + " " + args.join(" ") + text.stdout);
+      assert.doesNotMatch(text.stdout, /phase=IDLE/);
+      const json = run(["orchestrate", "status", "--json", ...args], cli, env);
+      assert.equal(json.status, 1);
+      assert.equal(JSON.parse(json.stdout).phase, null);
+      assert.match(JSON.parse(json.stdout).error, /preserved/);
+    }
+    assert.equal(readFileSync(path, "utf8"), broken);
+  }
+});
+
+test("status follows the same directory rules as loop status", t => {
+  const { cwd, run } = fixture(t);
+  const elsewhere = join(cwd, "..", "elsewhere");
+  mkdirSync(elsewhere);
+  writeState(elsewhere, { ...defaultState(id), phase: "B" });
+  const pointed = run(["orchestrate", "status", "--cwd", elsewhere, "--json"]);
+  assert.equal(pointed.status, 0, pointed.stdout + pointed.stderr);
+  assert.equal(JSON.parse(pointed.stdout).phase, "B");
+  assert.equal(JSON.parse(pointed.stdout).selection, "native");
+  const blank = join(cwd, "..", "blank");
+  mkdirSync(blank);
+  const wrong = run(["orchestrate", "status", "--cwd", blank]);
+  assert.equal(wrong.status, 1);
+  assert.match(wrong.stdout, /does not match the native session/);
+  assert.equal(existsSync(join(blank, ".codexclaw")), false);
 });

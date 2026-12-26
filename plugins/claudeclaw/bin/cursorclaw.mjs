@@ -1,0 +1,1 @@
+../../cursorclaw/bin/cursorclaw.mjs

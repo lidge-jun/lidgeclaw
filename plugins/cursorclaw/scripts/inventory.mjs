@@ -19,13 +19,14 @@
  * Usage:
  *   node plugins/cursorclaw/scripts/inventory.mjs --check
  *   node plugins/cursorclaw/scripts/inventory.mjs --check --tests <measured-total>
+ *   node plugins/cursorclaw/scripts/inventory.mjs --check --tests <measured-total> --tests-mode floor
  *   node plugins/cursorclaw/scripts/inventory.mjs --write [--tests <n>]
  *   node plugins/cursorclaw/scripts/inventory.mjs --hash
  *   node plugins/cursorclaw/scripts/inventory.mjs --published
  */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -33,6 +34,13 @@ export const PLUGIN_ROOT = resolve(HERE, "..");
 export const REPO_ROOT = resolve(PLUGIN_ROOT, "..", "..");
 export const INVENTORY_PATH = join(PLUGIN_ROOT, "inventory.json");
 export const SCHEMA_VERSION = 1;
+
+/**
+ * How a measured test total is compared with the published badge. `exact` is the
+ * release contract. `floor` is for PR and dev CI: a badge that lags behind new tests is
+ * reported as a notice, and only a badge that claims more tests than ran fails (#301).
+ */
+export const TESTS_MODES = Object.freeze(["exact", "floor"]);
 
 function readManifest(pluginRoot = PLUGIN_ROOT) {
   return JSON.parse(readFileSync(join(pluginRoot, ".cursor-plugin", "plugin.json"), "utf8"));
@@ -53,21 +61,32 @@ export function collectSkills(pluginRoot = PLUGIN_ROOT) {
     });
 }
 
-export function collectHooks(pluginRoot = PLUGIN_ROOT) {
-  const hooksPath = join(pluginRoot, "hooks", "hooks.json");
-  if (!existsSync(hooksPath)) return [];
-  const json = JSON.parse(readFileSync(hooksPath, "utf8"));
-  const events = json.hooks && typeof json.hooks === "object" ? json.hooks : {};
-  return Object.keys(events)
-    .sort()
-    .map((event) => {
-      const entries = Array.isArray(events[event]) ? events[event] : [];
-      const command = entries[0]?.command ?? "";
-      const component = /cursor-bridge\.mjs/.test(command)
-        ? "cursor-bridge"
-        : /components\/([a-z0-9-]+)\//.exec(command)?.[1] ?? null;
-      return { file: "hooks.json", event, component, matcher: entries[0]?.matcher ?? null };
-    });
+/** Shipped skill scripts, including scripts nested below a skill's scripts directory. */
+export function collectScripts(pluginRoot = PLUGIN_ROOT) {
+  const skillsDir = join(pluginRoot, "skills");
+  const paths = [];
+  const visit = (dir) => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, entry.name);
+      if (entry.isDirectory()) visit(path);
+      else if (entry.isFile() && entry.name.endsWith(".mjs")) {
+        paths.push(relative(pluginRoot, path).split(sep).join("/"));
+      }
+    }
+  };
+  // The skill folders are symlinks to plugins/shared/skills, so follow them.
+  for (const skill of readdirSync(skillsDir)) {
+    if (!statSync(join(skillsDir, skill)).isDirectory()) continue;
+    const scripts = join(skillsDir, skill, "scripts");
+    if (existsSync(scripts) && statSync(scripts).isDirectory()) visit(scripts);
+  }
+  return paths.sort();
+}
+
+/** True when plugin.json declares "hooks": {}, the one value that loads no lifecycle hook. */
+function declaresNoHooks(manifest) {
+  const { hooks } = manifest;
+  return typeof hooks === "object" && hooks !== null && !Array.isArray(hooks) && Object.keys(hooks).length === 0;
 }
 
 export function collectComponents(pluginRoot = PLUGIN_ROOT) {
@@ -97,7 +116,9 @@ export function collectInventory(pluginRoot = PLUGIN_ROOT, repoRoot = REPO_ROOT)
       packageVersion: pkg.version,
     },
     skills: collectSkills(pluginRoot),
-    hooks: collectHooks(pluginRoot),
+    scripts: collectScripts(pluginRoot),
+    // Always empty: checkSets refuses any other manifest value and a hooks/ folder.
+    hooks: [],
     components: collectComponents(pluginRoot),
   };
 }
@@ -139,39 +160,27 @@ function readTestedComponents(repoRoot = REPO_ROOT) {
 }
 
 /**
- * The check the old cardinality comparison could not make: manifest and filesystem
- * hook SETS must be equal in both directions, with no duplicates.
+ * Compare what ships with what is declared, by name and in both directions, and refuse
+ * any lifecycle hook.
  */
 export function checkSets(pluginRoot = PLUGIN_ROOT, repoRoot = REPO_ROOT) {
   const violations = [];
   const manifest = readManifest(pluginRoot);
 
-  // Cursor: manifest.hooks is a path string to hooks/hooks.json (not a Codex hooks[] list).
-  if (typeof manifest.hooks === "string") {
-    const hooksPath = join(pluginRoot, manifest.hooks.replace(/^\.\//, ""));
-    if (!existsSync(hooksPath)) {
-      violations.push("hook config declared in manifest but missing on disk: " + manifest.hooks);
+  const inventoryPath = join(pluginRoot, "inventory.json");
+  if (existsSync(inventoryPath)) {
+    const declared = JSON.parse(readFileSync(inventoryPath, "utf8")).scripts ?? [];
+    const duplicateScripts = duplicates(declared);
+    if (duplicateScripts.length) {
+      violations.push("duplicate inventory script entries: " + duplicateScripts.join(", "));
     }
-  } else if (Array.isArray(manifest.hooks)) {
-    const manifestHooks = manifest.hooks.map((h) => h.replace(/^\.\/hooks\//, ""));
-    const dupeHooks = duplicates(manifestHooks);
-    if (dupeHooks.length) {
-      violations.push("duplicate manifest hook entries: " + dupeHooks.join(", "));
-    }
-    const hooksDir = join(pluginRoot, "hooks");
-    const fsHooks = existsSync(hooksDir)
-      ? readdirSync(hooksDir).filter((f) => f.endsWith(".json"))
-      : [];
-    const hookDiff = symmetricDifference(manifestHooks, fsHooks);
-    for (const f of hookDiff.onlyInA) {
-      violations.push("hook declared in manifest but missing on disk: " + f);
-    }
-    for (const f of hookDiff.onlyInB) {
-      violations.push("hook file on disk but not declared in manifest: " + f);
-    }
-  } else {
-    violations.push("plugin.json hooks must be a string path or array");
+    const scriptDiff = symmetricDifference(declared, collectScripts(pluginRoot));
+    for (const path of scriptDiff.onlyInA) violations.push("script listed in inventory but missing on disk: " + path);
+    for (const path of scriptDiff.onlyInB) violations.push("skill script on disk but absent from inventory: " + path);
   }
+
+  if (!declaresNoHooks(manifest)) violations.push('plugin.json must declare "hooks": {}');
+  if (existsSync(join(pluginRoot, "hooks"))) violations.push("hooks/ must not exist in the payload");
 
   const fsSkills = collectSkills(pluginRoot).map((s) => s.folder);
   const catalog = readCatalogSkills(pluginRoot);
@@ -205,9 +214,11 @@ export function checkSets(pluginRoot = PLUGIN_ROOT, repoRoot = REPO_ROOT) {
  * tautological.
  */
 export const PUBLISHED_SURFACES = [
-  { file: "README.md", kind: "tests", re: /badge\/tests-([\d%C,]+)_passing/ },
-  { file: "README.ko.md", kind: "tests", re: /badge\/tests-([\d%C,]+)_passing/ },
-  { file: "README.zh.md", kind: "tests", re: /badge\/tests-([\d%C,]+)_passing/ },
+  // The badge publishes the measured suite TOTAL. Some of those tests are skipped on a
+  // given platform, so calling the total "passing" was a small lie the badge repeated.
+  { file: "README.md", kind: "tests", re: /badge\/tests-([\d%C,]+)-/ },
+  { file: "README.ko.md", kind: "tests", re: /badge\/tests-([\d%C,]+)-/ },
+  { file: "README.zh.md", kind: "tests", re: /badge\/tests-([\d%C,]+)-/ },
   { file: "README.md", kind: "skills", re: /badge\/skills-(\d+)-/ },
   { file: "README.ko.md", kind: "skills", re: /badge\/skills-(\d+)-/ },
   { file: "README.zh.md", kind: "skills", re: /badge\/skills-(\d+)-/ },
@@ -267,10 +278,10 @@ function replaceBadges(body, values) {
   if (tests != null) {
     const pretty = tests.toLocaleString("en-US");
     out = out.replace(
-      /(badge\/tests-)([\d%C,]+)(_passing)/g,
+      /(badge\/tests-)([\d%C,]+)(-)/g,
       (_m, a, _b, c) => a + pretty.replace(/,/g, "%2C") + c,
     );
-    out = out.replace(/(alt=")(\d[\d,]*)( tests passing)/g, (_m, a, _b, c) => a + pretty + c);
+    out = out.replace(/(alt=")(\d[\d,]*)( tests)/g, (_m, a, _b, c) => a + pretty + c);
   }
   return out;
 }
@@ -298,8 +309,14 @@ export function applyBlocks(inventory, options = {}) {
 }
 
 export function check(options = {}) {
-  const { pluginRoot = PLUGIN_ROOT, repoRoot = REPO_ROOT, expectedTests = null } = options;
+  const {
+    pluginRoot = PLUGIN_ROOT, repoRoot = REPO_ROOT, expectedTests = null, testsMode = "exact",
+  } = options;
+  if (!TESTS_MODES.includes(testsMode)) {
+    throw new Error("testsMode must be one of " + TESTS_MODES.join("|") + ", got " + testsMode);
+  }
   const violations = [];
+  const notices = [];
   const inventory = collectInventory(pluginRoot, repoRoot);
 
   violations.push(...checkSets(pluginRoot, repoRoot).violations);
@@ -333,15 +350,30 @@ export function check(options = {}) {
   // this comparison the tests badge is checked only against its own copies, which is
   // how it drifted to 2,026 across three versions and stopped the release gate
   // instead of CI (devlog/_plan/260830_goalplan-v1-default/040).
-  if (expectedTests != null && published.counts.tests != null &&
-      published.counts.tests !== expectedTests) {
-    violations.push(
-      "published tests=" + published.counts.tests + " but the measured suite reported " +
-        expectedTests + " — run inventory.mjs --write --tests " + expectedTests,
-    );
+  // Floor mode (#301) lets the badge lag on PRs so adding a test does not require a
+  // badge commit; the release gate still compares exactly (release-gate.ts).
+  const publishedTests = published.counts.tests;
+  if (expectedTests != null && publishedTests != null && publishedTests !== expectedTests) {
+    if (testsMode === "exact") {
+      violations.push(
+        "published tests=" + publishedTests + " but the measured suite reported " +
+          expectedTests + " — run inventory.mjs --write --tests " + expectedTests,
+      );
+    } else if (publishedTests > expectedTests) {
+      violations.push(
+        "published tests=" + publishedTests + " exceeds the measured suite total " + expectedTests +
+          " — the badge overstates; run inventory.mjs --write --tests " + expectedTests,
+      );
+    } else {
+      notices.push(
+        "published tests=" + publishedTests + " lags the measured suite total " + expectedTests +
+          " — run node plugins/cursorclaw/scripts/inventory.mjs --write --tests " + expectedTests +
+          " (the release gate requires an exact match)",
+      );
+    }
   }
 
-  return { ok: violations.length === 0, violations, inventory };
+  return { ok: violations.length === 0, violations, notices, inventory };
 }
 
 function argValue(flag) {
@@ -389,23 +421,40 @@ if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import
   }
 
   // --tests on a check is the externally measured suite total. Bare --check keeps its
-  // old behavior so no existing caller has to change.
+  // old behavior so no existing caller has to change; --tests-mode defaults to exact.
   const expectedArg = argValue("--tests");
   const expectedTests = expectedArg == null ? null : Number(expectedArg);
   if (expectedArg != null && !Number.isInteger(expectedTests)) {
     console.error("[cursorclaw inventory] --tests must be an integer");
     process.exit(1);
   }
+  // Presence and value are checked separately: a trailing `--tests-mode` with no value
+  // must be refused, not read as the default.
+  const modeGiven = process.argv.includes("--tests-mode");
+  const modeArg = argValue("--tests-mode");
+  if (modeGiven && !TESTS_MODES.includes(modeArg)) {
+    console.error("[cursorclaw inventory] --tests-mode must be one of " + TESTS_MODES.join("|"));
+    process.exit(1);
+  }
+  if (modeGiven && expectedArg == null) {
+    console.error("[cursorclaw inventory] --tests-mode needs --tests <measured-total>");
+    process.exit(1);
+  }
+  const testsMode = modeGiven ? modeArg : "exact";
 
-  const result = check({ expectedTests });
+  const result = check({ expectedTests, testsMode });
+  // GitHub Actions reads workflow commands from stdout; elsewhere this is a plain line.
+  for (const n of result.notices) console.log("::notice title=tests badge::" + n);
   if (result.ok) {
+    const testsNote = expectedTests == null ? "" : testsMode === "exact"
+      ? " (tests badge matches the measured " + expectedTests + ")"
+      : " (tests badge does not exceed the measured " + expectedTests + ")";
     console.log(
       "[cursorclaw inventory] OK — " +
         result.inventory.skills.length + " skills, " +
         result.inventory.hooks.length + " hooks, " +
         result.inventory.components.length + " components; sets and published counts agree" +
-        (expectedTests == null ? "" : " (tests badge matches the measured " + expectedTests + ")") +
-        ".",
+        testsNote + ".",
     );
     process.exit(0);
   }

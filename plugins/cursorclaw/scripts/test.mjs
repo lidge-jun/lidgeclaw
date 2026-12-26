@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Test runner wrapper. Keeps integration tests from writing operator CXC settings
- * or catalog caches by pointing CODEXCLAW_HOME at a scratch directory, and
+ * or catalog/observation caches by pointing CXC and Codex homes at scratch directories, and
  * optionally runs one shard of the file list:
  *
  *   node plugins/codexclaw/scripts/test.mjs [--shard i/n] <glob>...
@@ -65,6 +65,21 @@ export function splitArgs(argv) {
   return { patterns, shard };
 }
 
+/**
+ * 261020: an operator's CODEXCLAW_STATE_ROOT/MODE/PLANS_DIR must not steer fixtures into real state.
+ * The host session ids are set when an agent runs the suite; crc would refuse every fixture session for it.
+ */
+export function withoutStateEnv(env) {
+  const out = { ...env };
+  delete out.CODEXCLAW_STATE_ROOT;
+  delete out.CODEXCLAW_STATE_MODE;
+  delete out.CODEXCLAW_PLANS_DIR;
+  delete out.CODEX_THREAD_ID;
+  delete out.CLAUDE_CODE_SESSION_ID;
+  delete out.CURSOR_CONVERSATION_ID;
+  return out;
+}
+
 function main() {
   const { patterns, shard } = splitArgs(process.argv.slice(2));
   const targets = shard ? shardFiles(expandPatterns(patterns), shard.index, shard.total) : patterns;
@@ -74,7 +89,8 @@ function main() {
   const home = mkdtempSync(join(tmpdir(), 'cxc-test-home-'));
   try {
     const result = spawnSync(process.execPath, ['--test', '--test-concurrency=1', ...targets], {
-      stdio: 'inherit', env: { ...process.env, CODEXCLAW_HOME: home, CURSORCLAW_CRC: process.env.CURSORCLAW_CRC || "crc" },
+      stdio: 'inherit', env: { ...withoutStateEnv(process.env), CODEXCLAW_HOME: home, CURSORCLAW_CRC: process.env.CURSORCLAW_CRC || 'crc',
+        CODEX_HOME: join(home, 'codex'), CODEX_SQLITE_HOME: join(home, 'codex') },
     });
     if (result.error) throw result.error;
     process.exitCode = result.status ?? 1;

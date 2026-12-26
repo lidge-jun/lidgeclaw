@@ -17,7 +17,7 @@ import {
 
 test("redactPaths replaces home directory with ~", () => {
   const result = redactPaths("/Users/jun/.codex/config.toml", "/Users/jun");
-  assert.equal(result, "~/.cursor/config.toml");
+  assert.equal(result, "~/.codex/config.toml");
 });
 
 test("redactPaths handles Windows-style paths", () => {

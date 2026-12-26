@@ -74,7 +74,7 @@ test("blocker 3: without an install manifest, set REFUSES instead of writing unr
   const res = applyManagedKey({ codexHome: home, configPath }, KEY, true);
   assert.equal(res.ok, false);
   if (res.ok) return;
-  assert.match(res.reason, /cxc enable/);
+  assert.match(res.reason, /crc enable/);
   assert.equal(readFileSync(configPath, "utf8"), CONFIG, "config.toml is untouched");
 });
 

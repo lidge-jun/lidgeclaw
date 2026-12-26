@@ -125,10 +125,32 @@ export const GOAL_ACTIVATION_DIRECTIVE = [
   "[cursorclaw: FREEZE -> goal handoff]",
   "Interview is ready and the plan is frozen. To start execution under a native goal:",
   "1. Call get_goal to confirm no goal is already active for this thread.",
-  "2. Call create_goal with objective ONLY (no token_budget — the L3 gate denies budgeted goals).",
+  "2. Call create_goal with objective ONLY (no token_budget).",
   "3. Verify a goal row was actually created (codex owns goal lifecycle in goals_1.sqlite).",
   "The frozen plan under .codexclaw/plan/ is the READ-ONLY spec the goal consumes; do not reopen",
-  "Interview once the goal is active (L11 hard-deny). If create_goal fails, report that goal mode",
+  "Interview once the goal is active. If create_goal fails, report that goal mode",
   "did not start — do not proceed as if it did. On goal start, recompute planHash and compare to",
   ".codexclaw/interview/freeze.json; on mismatch, re-freeze the current plan before proceeding.",
 ].join("\n");
+
+/** Claude Code has no goal tool for the agent; only the user can type /goal. */
+const CLAUDE_GOAL_DIRECTIVE = [
+  "[cursorclaw: FREEZE -> goal handoff]",
+  "Interview is ready and the plan is frozen. Only the user can start a goal in Claude Code. Offer this line:",
+  '/goal <objective>. Met only when the output of "crc loop finish" with a line starting LOOP DONE is shown in this conversation.',
+  "Do not say that the loop continues by itself before the user has set the goal.",
+  "The frozen plan under .codexclaw/plan/ is the READ-ONLY spec. If it changed since .codexclaw/interview/freeze.json, freeze again first.",
+].join("\n");
+
+const NO_GOAL_DIRECTIVE = [
+  "[cursorclaw: FREEZE -> handoff]",
+  "Interview is ready and the plan is frozen. This host has no goal that continues a loop, so the loop ends with the turn.",
+  "The frozen plan under .codexclaw/plan/ is the READ-ONLY spec. If it changed since .codexclaw/interview/freeze.json, freeze again first.",
+].join("\n");
+
+/** The handoff for the host that runs the command. A plain terminal gets the Codex text, as before. */
+export function goalDirective(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.CODEX_THREAD_ID !== undefined) return GOAL_ACTIVATION_DIRECTIVE;
+  if (env.CLAUDE_CODE_SESSION_ID !== undefined) return CLAUDE_GOAL_DIRECTIVE;
+  return env.CURSOR_CONVERSATION_ID !== undefined ? NO_GOAL_DIRECTIVE : GOAL_ACTIVATION_DIRECTIVE;
+}

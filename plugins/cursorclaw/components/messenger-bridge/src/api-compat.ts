@@ -1,9 +1,9 @@
 /**
- * api-compat.ts — GUI API parity routes for cxc serve (messenger-bridge Phase 1).
+ * api-compat.ts — GUI API parity routes for crc serve (messenger-bridge Phase 1).
  *
  * The dashboard's fetch surface (gui/src/api.ts) expects GET/POST
  * /api/subagents, GET /api/catalog, GET /api/provider — today provided only by
- * the Vite dev middleware. When cxc serve hosts the built GUI statically those
+ * the Vite dev middleware. When crc serve hosts the built GUI statically those
  * routes must exist or role saves silently fail (A-audit finding 2).
  *
  * Subagent settings semantics are shared with the Vite handlers through
@@ -34,7 +34,7 @@ function detectDeps(): Record<string, unknown> {
         // #131: `where ocx` lists the extensionless npm sh shim FIRST, and that file is
         // not an executable image, so spawning it ENOENTs. Resolve PATH+PATHEXT directly
         // instead of parsing `where` stdout. Same shape as provider-bridge/src/cli.ts;
-        // this is the `cxc serve` copy of that bug. Returns its input on a miss.
+        // this is the `crc serve` copy of that bug. Returns its input on a miss.
         const resolved = resolveWindowsCommand(cmd, process.env);
         return resolved === cmd ? null : resolved;
       }

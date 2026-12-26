@@ -2,18 +2,52 @@ import { lstatSync, readdirSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
+import { quotePath } from "./cwd-flag.ts";
+import { readGitInfo } from "./state-root.ts";
 
 const nodeRequire = createRequire(import.meta.url);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 // Native protocol SessionSource + state::extract::enum_to_string: unit
 // variants are lowercase strings; custom/internal/subagent are JSON objects.
 const ROOT_SOURCES = new Set(["cli", "vscode", "exec", "mcp"]);
-// Match cursor-bridge.mjs canonicalSessionId accept shape (pre-hash).
-const CURSOR_SESSION_ID = /^[A-Za-z0-9._-]+$/;
 
+/** dbPath is null for a host that has no thread database. source names the variable used. */
 export type NativeSessionResult =
   | { ok: true; sessionId: string; cwd: string; dbPath: string | null; source: string }
   | { ok: false; error: string };
+
+export interface HostSession {
+  variable: "CODEX_THREAD_ID" | "CLAUDE_CODE_SESSION_ID" | "CURSOR_CONVERSATION_ID";
+  label: string;
+  id: string;
+}
+
+/**
+ * Variables a host sets by itself for a shell command its agent runs. No hook is involved.
+ *  - Codex: CODEX_THREAD_ID, checked against the thread database.
+ *  - Claude Code: CLAUDE_CODE_SESSION_ID (documented; the same id in a subagent).
+ *  - Cursor: CURSOR_CONVERSATION_ID, set on every shell call.
+ * CURSORCLAW_SESSION_ID is not read: only the former sessionStart hook exported it.
+ */
+const HOSTS: ReadonlyArray<Pick<HostSession, "variable" | "label">> = [
+  { variable: "CODEX_THREAD_ID", label: "Codex" },
+  { variable: "CLAUDE_CODE_SESSION_ID", label: "Claude Code" },
+  { variable: "CURSOR_CONVERSATION_ID", label: "Cursor" },
+];
+const CURSOR_ID = /^[A-Za-z0-9._-]{1,128}$/;
+
+/** Every host id in this environment. Empty in a plain terminal, several in a nested agent. */
+export function hostSessions(env: NodeJS.ProcessEnv = process.env): HostSession[] {
+  return HOSTS.flatMap((host) => {
+    const id = env[host.variable];
+    return id === undefined ? [] : [{ ...host, id }];
+  });
+}
+
+/** True when a printed command needs no --session because exactly one host names the session. */
+export function hostSuppliesSession(env: NodeJS.ProcessEnv = process.env): boolean {
+  return hostSessions(env).length === 1;
+}
 
 /**
  * Canonical absolute path. JS `realpathSync` THROWS on the Windows
@@ -36,68 +70,72 @@ function canonical(path: string): string {
   return realpathSync.native(path);
 }
 
-function resolveCanonicalCwd(cwd: string): { ok: true; cwd: string } | { ok: false; error: string } {
+/**
+ * The session of the host this command runs in, and its own directory.
+ *
+ * Several ids mean that one agent was started from another and inherited its variable. The
+ * caller then has to name the session, because guessing could write to the outer one.
+ *
+ * Protects accidental cross-session writes, not hostile same-user DB/env edits.
+ */
+export function resolveNativeThread(
+  env: NodeJS.ProcessEnv = process.env,
+  at: { cwd?: string; explicit?: string } = {},
+): NativeSessionResult {
+  const present = hostSessions(env);
+  if (present.length === 0) {
+    return { ok: false, error: "No host session id is set (" + HOSTS.map((h) => h.variable).join(", ") + "). Run this command inside an agent session." };
+  }
+  const chosen = present.length === 1 ? present : present.filter((host) => host.id === at.explicit);
+  if (chosen.length !== 1) {
+    return { ok: false, error: "Several host session ids are set (" + present.map((h) => h.variable + "=" + h.id).join(", ")
+      + "). Pass --session with the id of the agent that runs this command. Nothing was written." };
+  }
+  const { variable, id } = chosen[0];
+  if (variable === "CODEX_THREAD_ID") return resolveCodexThread(env, id);
+  // These hosts expose no session database, so the shape is all that can be checked.
+  const valid = variable === "CLAUDE_CODE_SESSION_ID" ? UUID.test(id) : CURSOR_ID.test(id);
+  if (!valid) return { ok: false, error: variable + " must be an unmodified " + chosen[0].label + " session id." };
   try {
-    const canonicalCwd = canonical(cwd);
-    if (!lstatSync(canonicalCwd).isDirectory()) throw new Error();
-    return { ok: true, cwd: canonicalCwd };
+    return { ok: true, sessionId: id, cwd: projectDirectory(at.cwd ?? process.cwd()), dbPath: null, source: variable };
   } catch {
-    return { ok: false, error: "Cannot resolve the working directory. Run from the native session's directory." };
+    return { ok: false, error: "Cannot resolve the working directory. Run from the project directory." };
   }
 }
 
-function resolveCursorSession(cwd: string, env: NodeJS.ProcessEnv): NativeSessionResult {
-  const fromPlugin = env.CURSORCLAW_SESSION_ID;
-  const fromHost = env.CURSOR_CONVERSATION_ID;
-  if (fromPlugin !== undefined && fromHost !== undefined && fromPlugin !== fromHost) {
-    return {
-      ok: false,
-      error: "CURSORCLAW_SESSION_ID and CURSOR_CONVERSATION_ID disagree. Use the SessionStart-bound id.",
-    };
-  }
-  const sessionId = fromPlugin ?? fromHost;
-  const source = fromPlugin !== undefined ? "CURSORCLAW_SESSION_ID" : "CURSOR_CONVERSATION_ID";
-  if (sessionId === undefined) {
-    return {
-      ok: false,
-      error: "CODEX_THREAD_ID is absent and no Cursor session id is set. Run inside a Codex or Cursor session.",
-    };
-  }
-  if (typeof sessionId !== "string" || !CURSOR_SESSION_ID.test(sessionId) || sessionId.length === 0 || sessionId.length > 128) {
-    return { ok: false, error: `${source} must be an unmodified Cursor session id.` };
-  }
-  const resolved = resolveCanonicalCwd(cwd);
-  if (!resolved.ok) return resolved;
-  // Cursor has no Codex threads SQLite row for conversation ids. Hooks already
-  // keyed .codexclaw/sessions/<id>.json by this id; CLI recovery must match.
-  return { ok: true, sessionId, cwd: resolved.cwd, dbPath: null, source };
+/**
+ * Claude Code and Cursor do not tell a command where the session started. The top of the
+ * checkout keeps one state folder per checkout, whichever subdirectory the shell is in.
+ */
+function projectDirectory(cwd: string): string {
+  const here = canonical(cwd);
+  if (!lstatSync(here).isDirectory()) throw new Error();
+  const git = readGitInfo(here);
+  return git ? canonical(git.worktreeRoot) : here;
 }
 
-function resolveCodexSession(cwd: string, env: NodeJS.ProcessEnv, sessionId: string): NativeSessionResult {
+/** Database row present, not archived, root source. Says nothing about where a command runs. */
+function resolveCodexThread(env: NodeJS.ProcessEnv, sessionId: string): NativeSessionResult {
   if (sessionId.length !== 36 || !UUID.test(sessionId)) {
     return { ok: false, error: "CODEX_THREAD_ID must be an unmodified native UUID." };
   }
 
-  const resolved = resolveCanonicalCwd(cwd);
-  if (!resolved.ok) return resolved;
-  const canonicalCwd = resolved.cwd;
-
   let dbPath: string;
   try {
-    const home = env.CODEX_SQLITE_HOME || env.CURSOR_HOME || env.CODEX_HOME || join(homedir(), ".codex");
+    const home = env.CODEX_SQLITE_HOME || env.CODEX_HOME || join(homedir(), ".codex");
     const candidates = readdirSync(home)
       .filter(name => /^state_[0-9]+\.sqlite$/.test(name))
       .map(name => ({ name, version: BigInt(name.slice(6, -7)) }))
       .sort((a, b) => a.version > b.version ? -1 : a.version < b.version ? 1 : a.name.localeCompare(b.name));
     if (candidates.length === 0) {
-      return { ok: false, error: "Native state database is missing. Check CODEX_SQLITE_HOME or CURSOR_HOME." };
+      return { ok: false, error: "Native state database is missing. Check CODEX_SQLITE_HOME or CODEX_HOME." };
     }
     dbPath = resolve(home, candidates[0].name);
     if (!lstatSync(dbPath).isFile()) {
       return { ok: false, error: "Newest native state database must be a regular file, not a symlink or directory." };
     }
   } catch {
-    return { ok: false, error: "Cannot locate the native state database. Check CODEX_SQLITE_HOME or CURSOR_HOME." };
+    return { ok: false, error: "Cannot locate the native state database. Check CODEX_SQLITE_HOME or CODEX_HOME." };
   }
 
   try {
@@ -118,14 +156,13 @@ function resolveCodexSession(cwd: string, env: NodeJS.ProcessEnv, sessionId: str
       if (typeof row.cwd !== "string" || !isAbsolute(row.cwd)) {
         return { ok: false, error: "Native session has an invalid working directory." };
       }
+      let nativeCwd: string;
       try {
-        if (canonical(row.cwd) !== canonicalCwd) {
-          return { ok: false, error: "Working directory does not match the native session. Run from its exact directory." };
-        }
+        nativeCwd = canonical(row.cwd);
       } catch {
         return { ok: false, error: "Cannot resolve the native session's working directory." };
       }
-      return { ok: true, sessionId, cwd: canonicalCwd, dbPath, source: "CODEX_THREAD_ID" };
+      return { ok: true, sessionId, cwd: nativeCwd, dbPath, source: "CODEX_THREAD_ID" };
     } finally {
       db.close();
     }
@@ -136,24 +173,22 @@ function resolveCodexSession(cwd: string, env: NodeJS.ProcessEnv, sessionId: str
   }
 }
 
-/** CLI-only corroboration. Never use as a hook's identity resolver: subagent
- * hook session_id is the root ID, unlike the child's native CODEX_THREAD_ID.
- * Protects accidental cross-session writes, not hostile same-user DB/env edits.
- *
- * Cursor Agent has no CODEX_THREAD_ID / threads SQLite row. When that env is
- * absent, accept CURSORCLAW_SESSION_ID (SessionStart) or CURSOR_CONVERSATION_ID
- * (host). A present but invalid CODEX_THREAD_ID still fails closed — no Cursor
- * fallback after a native validation miss.
- */
+/** The native thread, accepted only from its own exact directory. */
 export function resolveNativeSession(cwd: string, env: NodeJS.ProcessEnv = process.env): NativeSessionResult {
-  const sessionId = env.CODEX_THREAD_ID;
-  if (sessionId !== undefined) return resolveCodexSession(cwd, env, sessionId);
-  return resolveCursorSession(cwd, env);
+  const thread = resolveNativeThread(env, { cwd });
+  if (!thread.ok) return thread;
+  let canonicalCwd: string;
+  try {
+    canonicalCwd = canonical(cwd);
+    if (!lstatSync(canonicalCwd).isDirectory()) throw new Error();
+  } catch {
+    return { ok: false, error: "Cannot resolve the working directory. Run from the native session's directory." };
+  }
+  if (canonicalCwd !== thread.cwd) return { ok: false, error: wrongDirectory(thread.cwd) };
+  return thread;
 }
 
-/** True when status should prefer host-verified identity over latest-file. */
-export function hasHostSessionIdentity(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env.CODEX_THREAD_ID !== undefined
-    || env.CURSORCLAW_SESSION_ID !== undefined
-    || env.CURSOR_CONVERSATION_ID !== undefined;
+/** Names the directory to use: the common case is an agent standing in a linked worktree. */
+export function wrongDirectory(nativeCwd: string): string {
+  return `Working directory does not match the native session. Run from ${quotePath(nativeCwd)} or pass --cwd ${quotePath(nativeCwd)}.`;
 }

@@ -1,3 +1,4 @@
+import { ensureCodexclawDir } from "./codexclaw-dir.ts";
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { renameWithRetry } from "./atomic-write.ts";
@@ -51,11 +52,6 @@ export interface RecordDivergenceCandidateInput {
   changeClass?: CandidateChangeClass;
   killedAtPhase?: CandidateKilledAtPhase;
   now?: () => string;
-}
-
-export interface DiscardStreak {
-  changeClass: CandidateChangeClass | null;
-  length: number;
 }
 
 const DIVERGENCE_DIR = "divergence";
@@ -120,6 +116,7 @@ export function writeDivergenceMode(
     reason: input.reason,
     updatedAt: input.now?.() ?? new Date().toISOString(),
   };
+  ensureCodexclawDir(cwd);
   mkdirSync(divergenceDir(cwd), { recursive: true });
   const finalPath = modePath(cwd, input.sessionId);
   const tmp = `${finalPath}.${process.pid}.${Date.now()}.tmp`;
@@ -191,6 +188,7 @@ export function recordDivergenceCandidate(cwd: string, input: RecordDivergenceCa
     ...(input.changeClass ? { changeClass: input.changeClass } : {}),
     ...(input.killedAtPhase ? { killedAtPhase: input.killedAtPhase } : {}),
   };
+  ensureCodexclawDir(cwd);
   mkdirSync(divergenceDir(cwd), { recursive: true });
   appendFileSync(candidatesPath(cwd), `${JSON.stringify(candidate)}\n`);
   return candidate;
@@ -243,17 +241,4 @@ export function readDivergenceCandidates(cwd: string, sessionId?: string): Diver
     }
   }
   return out;
-}
-
-export function discardStreak(candidates: DivergenceCandidate[]): DiscardStreak {
-  const sorted = [...candidates].sort((a, b) => a.ts.localeCompare(b.ts));
-  const latest = sorted[sorted.length - 1];
-  if (!latest || latest.status !== "discarded" || !latest.changeClass) return { changeClass: null, length: 0 };
-  let length = 0;
-  for (let i = sorted.length - 1; i >= 0; i--) {
-    const candidate = sorted[i];
-    if (candidate.status !== "discarded" || candidate.changeClass !== latest.changeClass) break;
-    length++;
-  }
-  return { changeClass: latest.changeClass, length };
 }

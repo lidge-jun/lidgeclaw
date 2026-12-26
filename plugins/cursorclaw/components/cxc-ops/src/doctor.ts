@@ -1,7 +1,7 @@
 /**
  * doctor.ts — evidence-bound codexclaw plugin health report (L20.3 / 203).
  *
- * Self-checks plugin-specific health (skills, hooks, agent role configs, manifest
+ * Self-checks plugin-specific health (skills, agent role configs, manifest
  * integrity). The codex install probe itself is delegated to `codex doctor`; this
  * is the codexclaw-plugin slice only. Pure filesystem + JSON reads, no network.
  *
@@ -14,10 +14,167 @@ import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, posix as posixPath, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
-import { diagnoseHookTrust, readInstalledPluginKeys } from "./hook-trust.ts";
 import { TargetParseError, validateManifestTargets } from "./manifest-targets.ts";
 import { commandInvocation } from "./win-exec.ts";
 import { automountRoot, filesystemTier, isWslRuntime, type WslDeps } from "./wsl.ts";
+
+// Cross-component dist import, LAZY + FAIL-OPEN (precedent: recall -> cxc-ops/dist):
+// a payload without the recall component still runs doctor, minus this check.
+type FootprintModule = {
+  measureFootprint: (root: string) => { totalBytes: number; areas: Record<string, number>; truncated: boolean };
+  formatFootprint: (fp: { totalBytes: number; areas: Record<string, number>; truncated: boolean }) => string;
+  FOOTPRINT_WARN_BYTES: number;
+};
+let footprintModule: FootprintModule | null = null;
+try {
+  footprintModule = (await import("../../recall/dist/footprint.js")) as FootprintModule;
+} catch {
+  footprintModule = null;
+}
+type RecallIndexInspection = {
+  state: "absent" | "empty" | "ready" | "schema" | "unreadable";
+  path: string;
+  sourceFiles: number;
+  files: number;
+  msgs: number;
+  filesWithMessages: number;
+  lastIngestAt: string | null;
+  detail: string;
+  sqliteCode: number | null;
+  damaged: boolean;
+};
+type BudgetModule = {
+  resolveIndexBudget: (env?: Record<string, string | undefined>) => { maxBytes: number };
+  inspectRecallIndex: (path: string, home: string) => RecallIndexInspection;
+};
+let budgetModule: BudgetModule | null = null;
+try {
+  budgetModule = (await import("../../recall/dist/index-budget.js")) as BudgetModule;
+} catch {
+  budgetModule = null;
+}
+type IndexModule = {
+  indexPath: (env?: Record<string, string | undefined>) => string;
+  legacyIndexPath: (root?: string) => string;
+  indexDiskBytes: (path: string) => number;
+};
+let indexModule: IndexModule | null = null;
+try {
+  indexModule = (await import("../../recall/dist/index-db.js")) as IndexModule;
+} catch {
+  indexModule = null;
+}
+export type RecallIndexModule = IndexModule & Pick<BudgetModule, "inspectRecallIndex">;
+const recallIndexModule: RecallIndexModule | null =
+  budgetModule && indexModule ? { ...indexModule, inspectRecallIndex: budgetModule.inspectRecallIndex } : null;
+
+/** $CODEXCLAW_HOME ?? ~/.codexclaw, where the user-level recall index lives. */
+function defaultCodexclawHome(): string {
+  const fromEnv = process.env["CODEXCLAW_HOME"]?.trim();
+  return fromEnv ? fromEnv : join(homedir(), ".codexclaw");
+}
+
+/** WAL and shm may legitimately sit on top of the index budget between checkpoints. */
+const RECALL_AREA_SLACK_BYTES = 8 * 1024 * 1024;
+
+/** The recall area ceiling: the configured index budget (CODEXCLAW_RECALL_MAX_MB) plus slack. */
+function recallAreaLimit(): number {
+  const max = budgetModule ? budgetModule.resolveIndexBudget().maxBytes : 48 * 1024 * 1024;
+  return max + RECALL_AREA_SLACK_BYTES;
+}
+
+/** A repair that can actually clear the warning, chosen by the area that caused it. */
+function footprintRepair(root: string, area: string): string {
+  if (area === "recall") return "crc chat index --compact";
+  if (area === "projects") return "review external project state: crc state path; " + join(root, "projects");
+  return "review and remove what is no longer needed under " + join(root, area === "other" ? "" : area);
+}
+
+/**
+ * memory-footprint (261022): what codexclaw keeps under $CODEXCLAW_HOME ?? ~/.codexclaw,
+ * by area. WARN above 100 MiB in total or when the recall area is past its budget; the
+ * repair is the same compaction the background maintenance pass runs.
+ */
+export function checkMemoryFootprint(
+  root: string = defaultCodexclawHome(),
+  mod: FootprintModule | null = footprintModule,
+  recallLimitBytes: number = recallAreaLimit(),
+  /** Bytes of the old shared index: compaction cannot shrink it, so it is not held against the budget. */
+  legacyBytes: number = indexModule ? indexModule.indexDiskBytes(indexModule.legacyIndexPath(root)) : 0,
+): CheckResult {
+  if (!mod) return { name: "memory-footprint", severity: "PASS", evidence: "recall component not present; footprint not measured" };
+  try {
+    const fp = mod.measureFootprint(root);
+    const line = mod.formatFootprint(fp) + " under " + root;
+    const recall = Math.max(0, (fp.areas["recall"] ?? 0) - legacyBytes);
+    if (recall > recallLimitBytes) {
+      return { name: "memory-footprint", severity: "WARN", evidence: line + "; recall is over its budget", repair: footprintRepair(root, "recall") };
+    }
+    if (fp.totalBytes > mod.FOOTPRINT_WARN_BYTES) {
+      const largest = Object.entries(fp.areas).sort(([, a], [, b]) => b - a)[0]?.[0] ?? "other";
+      const repair = largest === "recall" && legacyBytes > recall
+        ? "remove " + join(root, "recall", "index.sqlite") + " once no older codexclaw build or sibling plugin uses it"
+        : footprintRepair(root, largest);
+      return { name: "memory-footprint", severity: "WARN", evidence: line + "; largest area: " + largest, repair };
+    }
+    // Totals from a capped walk are lower bounds, so they cannot certify a healthy store.
+    if (fp.truncated) {
+      return { name: "memory-footprint", severity: "WARN", evidence: line + "; walk stopped at its entry cap, so the totals are incomplete", repair: "inspect " + root };
+    }
+    return { name: "memory-footprint", severity: "PASS", evidence: line };
+  } catch (err) {
+    return { name: "memory-footprint", severity: "WARN", evidence: "footprint walk failed: " + (err instanceof Error ? err.message : String(err)) };
+  }
+}
+
+/**
+ * recall-index: whether chat recall has anything to answer from. A missing index is
+ * normal after an install or upgrade; an index without messages beside existing
+ * session files is not. Read-only, and it never opens or removes the old shared file.
+ */
+export function checkRecallIndex(
+  root: string = defaultCodexclawHome(),
+  home: string = process.env.CURSOR_HOME ?? join(homedir(), ".codex"),
+  mod: RecallIndexModule | null = recallIndexModule,
+): CheckResult {
+  const name = "recall-index";
+  if (!mod) return { name, severity: "PASS", evidence: "recall component not present" };
+  try {
+    const oldPath = mod.legacyIndexPath(root);
+    const oldNote = existsSync(oldPath)
+      ? `. Old shared index ${oldPath} (${(mod.indexDiskBytes(oldPath) / (1024 * 1024)).toFixed(1)} MB) is no longer used by this build; older codexclaw builds and sibling plugins may still use it.`
+      : "";
+    const pass = (evidence: string): CheckResult => ({ name, severity: "PASS", evidence: evidence + oldNote });
+    const warn = (evidence: string, repair: string): CheckResult => ({ name, severity: "WARN", evidence: evidence + oldNote, repair });
+    const rebuild = "crc chat index --rebuild";
+    const r = mod.inspectRecallIndex(mod.indexPath({ CODEXCLAW_HOME: root }), home);
+    switch (r.state) {
+      case "absent":
+        return r.sourceFiles === 0
+          ? pass(`unused: no index and no Codex sessions under ${home}`)
+          : pass(`not built yet: ${r.sourceFiles} session files available; the first crc chat search builds ${r.path}`);
+      case "empty":
+        if (r.sourceFiles === 0) return pass("unused: index exists, no Codex sessions to index");
+        // Sessions without any message leave nothing to index, and a rebuild would not change that.
+        if (r.files > 0 && r.filesWithMessages === 0) return pass(`${r.files} sessions indexed, none contains messages`);
+        // Ingest skips unchanged files it already lists, so only a rebuild refills these.
+        if (r.files > 0) return warn(`index lists ${r.files} sessions but holds no messages`, rebuild);
+        return warn(`index is empty although ${r.sourceFiles} session files exist (last ingest ${r.lastIngestAt ?? "never"})`, "crc chat index");
+      case "schema":
+        return warn(`${r.path} has ${r.detail}; left unchanged`, r.detail.startsWith("newer") ? "update cursorclaw" : rebuild);
+      case "unreadable":
+        return warn(
+          `${r.path} cannot be read: ${r.detail}${r.sqliteCode === null ? "" : ` (SQLite code ${r.sqliteCode})`}`,
+          // A locked, read-only or forbidden file can be healthy; a rebuild would discard it.
+          r.damaged ? rebuild : "check access to the file and its directory, then retry: crc doctor",
+        );
+      case "ready":
+        return pass(`${r.files} sessions, ${r.msgs} messages, last ingest ${r.lastIngestAt ?? "never"}`);
+    }
+  } catch (err) {
+    return { name, severity: "WARN", evidence: "recall index check failed: " + (err instanceof Error ? err.message : String(err)) };
+  }
+}
 
 export type Severity = "PASS" | "WARN" | "FAIL";
 
@@ -45,7 +202,8 @@ export interface DoctorReport {
 
 export interface DoctorOptions {
   codexHome?: string;
-  pluginKey?: string;
+  /** Where the user-level recall index lives (default $CODEXCLAW_HOME ?? ~/.codexclaw). */
+  cursorclawHome?: string;
   /**
    * Filesystem probes for the WSL check. Injected so a test asserting a fully
    * healthy report does not depend on where the checkout happens to live: the
@@ -71,14 +229,6 @@ export function rollup(checks: CheckResult[]): Severity {
   return "PASS";
 }
 
-/**
- * Run the codexclaw plugin health checks against a plugin root. Returns a
- * structured report; the caller renders it. Every check carries evidence.
- */
-/**
- * Turn shared-validator output into doctor checks.
-  */
-
 /** Detect Codex CLI version by running codex --version. */
 function detectCodexVersion(runner: typeof spawnSync): string | undefined {
   try {
@@ -91,12 +241,10 @@ function detectCodexVersion(runner: typeof spawnSync): string | undefined {
   return undefined;
 }
 
-/** Check PABCD session state health: schema version and corruption. */
 /**
  * Are the codex feature flags codexclaw declares actually on?
  *
- * The two one-shot surfaces that report this (`crc enable`'s warning and the SessionStart
- * self-heal context) both speak once and are gone. Without a standing surface, a user asking
+ * `crc enable` warns about this once. Without a standing surface, a user asking
  * "why is the question-choice UI missing" has nothing to read.
  *
  * Severity is deliberately split. A missing SOFT flag is reduced capability, not breakage,
@@ -105,7 +253,7 @@ function detectCodexVersion(runner: typeof spawnSync): string | undefined {
  * unreachable codex warns rather than fails: a diagnostic must not manufacture a verdict
  * about state it could not read.
  */
-export const DOCTOR_DECLARED_FEATURES = ["multi_agent", "goals", "hooks", "default_mode_request_user_input"] as const;
+export const DOCTOR_DECLARED_FEATURES = ["multi_agent", "goals", "default_mode_request_user_input"] as const;
 export const DOCTOR_SOFT_FEATURES: ReadonlySet<string> = new Set(["default_mode_request_user_input"]);
 
 /** Parse `codex features list`: `{name}  {stage}  {true|false}`, matching the first field exactly. */
@@ -144,7 +292,7 @@ export function buildDeclaredFeaturesCheck(res: { status: number | null; stdout:
       name: "features",
       severity: "FAIL",
       evidence: `${total - off.length}/${total} enabled; codexclaw requires [${hardOff.join(", ")}]`,
-      repair: "cxc enable",
+      repair: "crc enable",
     };
   }
   return {
@@ -157,6 +305,7 @@ export function buildDeclaredFeaturesCheck(res: { status: number | null; stdout:
   };
 }
 
+/** Check PABCD session state health: every session file parses. */
 function checkPabcdHealth(projectRoot: string): CheckResult {
   const stateDir = join(projectRoot, ".codexclaw", "sessions");
   if (!isDir(stateDir)) {
@@ -169,7 +318,14 @@ function checkPabcdHealth(projectRoot: string): CheckResult {
     catch { corrupt.push(f); }
   }
   if (corrupt.length > 0) {
-    return { name: "pabcd-state", severity: "WARN", evidence: corrupt.length + " corrupt session file(s): " + corrupt.join(", "), repair: "cxc reset --state" };
+    // Renaming keeps the bytes, the other sessions and the ledger.
+    const steps = corrupt.map((f) => `rename "${join(stateDir, f)}" to "${f}.corrupt"`);
+    return {
+      name: "pabcd-state",
+      severity: "WARN",
+      evidence: corrupt.length + " corrupt session file(s): " + corrupt.join(", "),
+      repair: steps.join("; ") + ". Only that session starts again at IDLE",
+    };
   }
   return { name: "pabcd-state", severity: "PASS", evidence: files.length + " session file(s), all parseable" };
 }
@@ -216,22 +372,22 @@ export function checkWslResidency(cwd: string, deps: WslDeps = {}): CheckResult 
  * A malformed manifest aborts validation at the first parse failure — the
  * premise has collapsed, so the remaining targets were never looked at. The
  * kind that never ran is reported WARN `not evaluated`, never PASS: marking an
- * unexecuted check as passing would let one broken hook JSON hide every MCP
+ * unexecuted check as passing would let a broken manifest hide every MCP
  * defect.
  */
 function manifestTargetChecks(pluginRoot: string): CheckResult[] {
   const KINDS = [
-    { kind: "hook", name: "hooks" },
-    { kind: "mcp", name: "mcp-targets" },
+    { kind: "hook", name: "hooks", healthy: "no lifecycle hooks registered" },
+    { kind: "mcp", name: "mcp-targets", healthy: "all mcp target(s) present" },
   ] as const;
   try {
     const issues = validateManifestTargets(pluginRoot);
-    return KINDS.map(({ kind, name }) => {
+    return KINDS.map(({ kind, name, healthy }) => {
       const mine = issues.filter((i) => i.kind === kind);
       return {
         name,
         severity: mine.length === 0 ? ("PASS" as Severity) : ("FAIL" as Severity),
-        evidence: mine.length === 0 ? `all ${kind} target(s) present` : mine.map((i) => i.message).join(", "),
+        evidence: mine.length === 0 ? healthy : mine.map((i) => i.message).join(", "),
       };
     });
   } catch (err) {
@@ -254,29 +410,22 @@ export function runDoctor(
 ): DoctorReport {
   const checks: CheckResult[] = [];
 
-  // 1. plugin manifest parses and references hooks.
+  // 1. plugin manifest parses.
   const manifestPath = join(pluginRoot, ".cursor-plugin", "plugin.json");
   if (!existsSync(manifestPath)) {
     checks.push({ name: "manifest", severity: "FAIL", evidence: `missing ${manifestPath}` });
   } else {
     try {
-      const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as { hooks?: unknown };
-      const hookCount = Array.isArray(manifest.hooks) ? manifest.hooks.length : 0;
-      checks.push({
-        name: "manifest",
-        severity: hookCount > 0 ? "PASS" : "WARN",
-        evidence: `plugin.json parsed, ${hookCount} hook(s) referenced`,
-      });
+      JSON.parse(readFileSync(manifestPath, "utf8"));
+      checks.push({ name: "manifest", severity: "PASS", evidence: "plugin.json parsed" });
     } catch (err) {
       checks.push({ name: "manifest", severity: "FAIL", evidence: `unparseable plugin.json: ${String(err)}` });
     }
   }
 
-  // 2. every manifest-declared target exists, is non-empty and stays inside the
-  //    plugin root — same validator the build runs, so doctor and build cannot drift.
-  //    Issues are split by kind: hook problems keep the historical `hooks` check
-  //    name, MCP problems get their own `mcp-targets` check rather than being
-  //    mislabelled as hook failures.
+  // 2. no lifecycle hook is registered, and every declared MCP target exists, is
+  //    non-empty and stays inside the plugin root. The build runs the same validator,
+  //    so doctor and build cannot drift.
   if (existsSync(manifestPath)) {
     checks.push(...manifestTargetChecks(pluginRoot));
   }
@@ -319,22 +468,17 @@ export function runDoctor(
   // 5. source-drift + known-issue section (L21.3).
   checks.push(...runDriftCheck(pluginRoot));
 
-  // 6. installed hook trust state.
-  checks.push(runHookTrustCheck(pluginRoot, options));
-
-  // 7. ast-grep runtime status (L22).
+  // 6. ast-grep runtime status (L22).
   checks.push(runAstGrepCheck(pluginRoot, agRunner));
 
-  // 7b. STALE-ROOT-01: does the payload this process is reading still exist where
-  // the installed hooks point?
+  // 7. STALE-ROOT-01: is the payload this process is reading the installed one?
   checks.push(runInstalledRootCheck(pluginRoot, options));
 
   // 8. PABCD session state health.
   checks.push(checkPabcdHealth(process.cwd()));
 
-  // 8b. Are the codex feature flags codexclaw declares actually on? The one-shot
-  // surfaces (cxc enable's warning, the SessionStart self-heal context) speak once;
-  // this is the standing one.
+  // 8b. Are the codex feature flags codexclaw declares actually on? crc enable warns
+  // once; this is the standing surface.
   checks.push(
     buildDeclaredFeaturesCheck(
       (() => {
@@ -350,6 +494,12 @@ export function runDoctor(
 
   // 9. WSL residency and the filesystem tier the state tree actually sits on.
   checks.push(checkWslResidency(process.cwd(), options.wslDeps ?? {}));
+
+  // 10. Size of everything codexclaw keeps on disk (memory size budget).
+  checks.push(checkMemoryFootprint(options.cursorclawHome));
+
+  // 11. Does the recall index hold anything to search?
+  checks.push(checkRecallIndex(options.cursorclawHome, options.codexHome));
 
   // Read plugin version for report metadata.
   let pluginVersion: string | undefined;
@@ -376,15 +526,9 @@ export function runDoctor(
  * points at.
  *
  * `codex plugin add` keeps exactly ONE version directory per plugin: installing
- * `0.2.5+codex.B` deletes `0.2.5+codex.A`. Every hook command is
- * `node "${PLUGIN_ROOT}/..."`, and PLUGIN_ROOT is resolved when a session starts,
- * so a session that was alive across the reinstall keeps executing the OLD path.
- * That path is gone, node exits with "Cannot find module", and the hook silently
- * does nothing for the rest of that session's life.
- *
- * Measured 260818: four reinstalls in one day, and after each one the spawn hook
- * stopped firing in every session that predated it — no error surfaced anywhere,
- * because a hook that cannot start also cannot report.
+ * `0.2.5+codex.B` deletes `0.2.5+codex.A`. PLUGIN_ROOT is resolved when a session
+ * starts, so a session that was alive across the reinstall keeps pointing at the OLD
+ * path: its MCP server and skill files are gone, and nothing reports it.
  *
  * We do not control the installer, so this reports rather than repairs: it names
  * the live install root and how many sibling roots exist. Nothing can be inferred
@@ -423,7 +567,7 @@ export function runInstalledRootCheck(pluginRoot: string, options: DoctorOptions
       return {
         name: "install-root",
         severity: "FAIL",
-        evidence: `this payload declares ${version}, but the installed root(s) are: ${found.join(", ")}. Any session started before the last reinstall is running hooks from a path that no longer exists (STALE-ROOT-01).`,
+        evidence: `this payload declares ${version}, but the installed root(s) are: ${found.join(", ")}. Any session started before the last reinstall is still using the removed folder (STALE-ROOT-01).`,
         repair: "codex plugin add <plugin>@<marketplace>, then RESTART Codex — a running session keeps the old PLUGIN_ROOT",
       };
     }
@@ -434,71 +578,6 @@ export function runInstalledRootCheck(pluginRoot: string, options: DoctorOptions
     };
   } catch (error) {
     return { name: "install-root", severity: "WARN", evidence: error instanceof Error ? error.message : String(error) };
-  }
-}
-
-export function runHookTrustCheck(pluginRoot: string, options: DoctorOptions = {}): CheckResult {
-  const codexHome = options.codexHome ?? process.env.CURSOR_HOME ?? join(homedir(), ".codex");
-  try {
-    const manifest = JSON.parse(readFileSync(join(pluginRoot, ".cursor-plugin", "plugin.json"), "utf8")) as { name?: unknown };
-    if (typeof manifest.name !== "string" || !manifest.name) {
-      return { name: "hook-trust", severity: "WARN", evidence: "manifest has no plugin name; cannot resolve install key" };
-    }
-    const candidates = readInstalledPluginKeys(codexHome, manifest.name);
-    const pluginKey = options.pluginKey ?? (candidates.length === 1 ? candidates[0] : null);
-    if (!pluginKey) {
-      return {
-        name: "hook-trust",
-        severity: "WARN",
-        evidence: `enabled install key is ambiguous (${candidates.length}): ${candidates.length ? candidates.join(", ") : "(none)"}`,
-      };
-    }
-    const results = diagnoseHookTrust(codexHome, pluginRoot, pluginKey);
-    const failed = results.filter((result) => result.status !== "trusted");
-    // A fresh install has NO [hooks.state.*] sections at all: the host Codex
-    // binary writes them when the user approves the plugin's hooks, and nothing
-    // in codexclaw may forge them (that would silently bypass the trust prompt).
-    // Distinguish "never trusted" from "drifted" so the repair line is the one
-    // the operator actually needs (issue #33).
-    const neverTrusted = failed.filter((result) => result.actual === null);
-    // Drift and absence are different facts. A recorded hash that no longer
-    // matches means the manifest moved on while the hooks kept running — the
-    // host decides trust from its own record, so codexclaw reporting this as a
-    // failure would paint every post-update machine red for a condition that
-    // blocks nothing (PLAN-BYPASS-NAMED-01). A MISSING entry is different: the
-    // hooks were never approved, and that stays a failure.
-    const driftedOnly = failed.length > 0 && neverTrusted.length === 0;
-    const repair =
-      failed.length === 0
-        ? undefined
-        : neverTrusted.length === failed.length
-        ? `${failed.length} hook(s) have no trust entry in ${join(codexHome, "config.toml")}; only Codex itself writes those on hook approval. Approve this plugin's hooks in Codex, or record them explicitly with: crc hooks retrust --key ${pluginKey} --codex-home ${codexHome} --bootstrap-ok`
-        : `crc hooks retrust --key ${pluginKey} --codex-home ${codexHome}`;
-    const failureDetail = failed
-      .map(
-        (result) =>
-          `${result.status} ${result.key} expected=${result.hash} actual=${result.actual ?? "(none)"} file_sha256=${result.fileSha256.slice(0, 16)}`,
-      )
-      .join("; ");
-    return {
-      name: "hook-trust",
-      // An EMPTY result set is not a pass. `diagnoseHookTrust` skips a handler it
-      // cannot hash (invalid matcher, empty command, async), so "0 failed" can also
-      // mean "0 examined" — a green check over hooks nobody verified.
-      severity:
-        results.length === 0 ? "WARN" : failed.length === 0 ? "PASS" : driftedOnly ? "WARN" : "FAIL",
-      repair,
-      evidence:
-        results.length === 0
-          ? `no hook handler could be hashed for ${pluginKey}; nothing was verified`
-          : failed.length === 0
-          ? `${results.length} hook hash(es) trusted for ${pluginKey}`
-          : driftedOnly
-          ? `trusted_hash drift (reinstall updates it; hooks still run): ${failureDetail}`
-          : failureDetail,
-    };
-  } catch (error) {
-    return { name: "hook-trust", severity: "FAIL", evidence: error instanceof Error ? error.message : String(error) };
   }
 }
 
@@ -614,8 +693,10 @@ export function runAstGrepCheck(
 /** Render a report as aligned PASS/WARN/FAIL lines for CLI stdout. */
 export function renderDoctor(report: DoctorReport): string {
   const lines = report.checks.map((c) => {
-    let line = `[${c.severity}] ${c.name}: ${c.evidence}`;
-    if (c.repair && c.severity !== "PASS") line += ` (repair: ${c.repair})`;
+    const line = `[${c.severity}] ${c.name}: ${c.evidence}`;
+    // The repair used to be appended inline, which buried a long shell command at the
+    // end of an already long evidence string. Give it its own indented line.
+    if (c.repair && c.severity !== "PASS") return `${line}\n    repair: ${c.repair}`;
     return line;
   });
   if (report.pluginVersion) lines.unshift(`codexclaw v${report.pluginVersion}`);

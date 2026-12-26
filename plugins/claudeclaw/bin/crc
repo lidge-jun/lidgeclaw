@@ -1,0 +1,17 @@
+#!/usr/bin/env node
+// crc for Claude Code. Claude puts a plugin's bin/ on the Bash PATH while the plugin is enabled.
+// In a repository checkout the full CLI runs; in a copied plugin the bundled dispatcher does.
+import { existsSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
+
+const plugin = join(dirname(realpathSync(fileURLToPath(import.meta.url))), "..");
+const checkout = join(plugin, "..", "..", "bin", "cursorclaw.mjs");
+const cli = existsSync(checkout) ? checkout : join(plugin, "bin", "cursorclaw.mjs");
+if (!existsSync(join(plugin, "components", "pabcd-state", "dist", "cli.js"))) {
+  console.error("crc: the plugin is not built. Run scripts/global-install.sh --target claude in the lidgeclaw checkout.");
+  process.exit(1);
+}
+const run = spawnSync(process.execPath, [cli, ...process.argv.slice(2)], { stdio: "inherit" });
+process.exit(typeof run.status === "number" ? run.status : 1);

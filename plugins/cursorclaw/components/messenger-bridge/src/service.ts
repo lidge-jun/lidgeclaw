@@ -1,5 +1,5 @@
 /**
- * service.ts — install cxc serve as a background daemon (Phase 8).
+ * service.ts — install crc serve as a background daemon (Phase 8).
  *
  * Three-way platform dispatch following the opencodex service.ts pattern:
  *   macOS  → launchd (LaunchAgent plist)
@@ -140,17 +140,17 @@ const launchdOps: ServiceOps = {
   },
   uninstall(home?) {
     const paths = servicePaths(home);
-    if (!existsSync(paths.plist)) return { ok: true, message: "cxc service: not installed." };
+    if (!existsSync(paths.plist)) return { ok: true, message: "crc service: not installed." };
     launchctl("unload", paths.plist);
     rmSync(paths.plist, { force: true });
-    return { ok: true, message: "cxc service stopped and removed (launchd)." };
+    return { ok: true, message: "crc service stopped and removed (launchd)." };
   },
   status(home?) {
     const paths = servicePaths(home);
-    if (!existsSync(paths.plist)) return { ok: true, message: "cxc service: not installed." };
+    if (!existsSync(paths.plist)) return { ok: true, message: "crc service: not installed." };
     const res = spawnSync("launchctl", ["list", SERVICE_LABEL], { encoding: "utf8" });
     if ((res.status ?? 1) === 0) return { ok: true, message: `crc service: loaded. Logs: ${paths.outLog}` };
-    return { ok: true, message: "cxc service: installed but not loaded." };
+    return { ok: true, message: "crc service: installed but not loaded." };
   },
 };
 
@@ -192,8 +192,8 @@ function isSystemd(): boolean {
 
 const systemdOps: ServiceOps = {
   install(opts) {
-    if (existsSync("/.dockerenv")) return { ok: false, message: "Docker detected. Run 'cxc serve' directly." };
-    if (!isSystemd()) return { ok: false, message: "systemd not found. Run 'cxc serve' under your process supervisor." };
+    if (existsSync("/.dockerenv")) return { ok: false, message: "Docker detected. Run 'crc serve' directly." };
+    if (!isSystemd()) return { ok: false, message: "systemd not found. Run 'crc serve' under your process supervisor." };
     const uPath = unitPath(opts.home);
     mkdirSync(join(opts.home ?? homedir(), ".config", "systemd", "user"), { recursive: true });
     mkdirSync(stateDir(opts.home), { recursive: true });
@@ -206,17 +206,17 @@ const systemdOps: ServiceOps = {
   },
   uninstall(home?) {
     const uPath = unitPath(home);
-    if (!existsSync(uPath)) return { ok: true, message: "cxc service: not installed." };
+    if (!existsSync(uPath)) return { ok: true, message: "crc service: not installed." };
     systemctl("stop", SYSTEMD_UNIT);
     systemctl("disable", SYSTEMD_UNIT);
     rmSync(uPath, { force: true });
     systemctl("daemon-reload");
-    return { ok: true, message: "cxc service stopped and removed (systemd)." };
+    return { ok: true, message: "crc service stopped and removed (systemd)." };
   },
   status(home?) {
-    if (!isSystemd()) return { ok: true, message: "cxc service: systemd not available." };
+    if (!isSystemd()) return { ok: true, message: "crc service: systemd not available." };
     const uPath = unitPath(home);
-    if (!existsSync(uPath)) return { ok: true, message: "cxc service: not installed." };
+    if (!existsSync(uPath)) return { ok: true, message: "crc service: not installed." };
     const res = spawnSync("systemctl", ["--user", "is-active", SYSTEMD_UNIT], { encoding: "utf8" });
     const state = (res.stdout ?? "").trim();
     return { ok: true, message: `crc service: ${state || "unknown"} (systemd).` };
@@ -272,16 +272,16 @@ const windowsOps: ServiceOps = {
   },
   uninstall(home?) {
     const res = schtasks(["/query", "/tn", TASK_NAME]);
-    if (!res.stdout.includes(TASK_NAME)) return { ok: true, message: "cxc service: not installed." };
+    if (!res.stdout.includes(TASK_NAME)) return { ok: true, message: "crc service: not installed." };
     schtasks(["/end", "/tn", TASK_NAME]);
     schtasks(["/delete", "/tn", TASK_NAME, "/f"]);
     const script = windowsScriptPath(home);
     if (existsSync(script)) rmSync(script, { force: true });
-    return { ok: true, message: "cxc service stopped and removed (Task Scheduler)." };
+    return { ok: true, message: "crc service stopped and removed (Task Scheduler)." };
   },
   status(home?) {
     const res = schtasks(["/query", "/tn", TASK_NAME]);
-    if (!res.stdout.includes(TASK_NAME)) return { ok: true, message: "cxc service: not installed." };
+    if (!res.stdout.includes(TASK_NAME)) return { ok: true, message: "crc service: not installed." };
     const running = res.stdout.includes("Running");
     return { ok: true, message: `crc service: ${running ? "running" : "installed, not running"} (Task Scheduler).` };
   },

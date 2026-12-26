@@ -24,7 +24,7 @@ export interface ApiResult {
   body: unknown;
 }
 
-/** Shared with cxc serve, including effort and scoped defaults. */
+/** Shared with crc serve, including effort and scoped defaults. */
 export function getSubagents(cwd: string, scope?: unknown): ApiResult {
   return settingsResponse(() => getSettings(cwd, scope));
 }

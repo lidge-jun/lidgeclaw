@@ -13,23 +13,26 @@ import { existsSync, realpathSync } from "node:fs";
 import { searchChat, DEFAULT_DAYS, DEFAULT_LIMIT, type ChatSearchOptions } from "./chat-search.ts";
 import { searchMemory, DEFAULT_MEMORY_LIMIT, type MemorySearchOptions } from "./memory-search.ts";
 import { formatChatResult, formatMemoryResult, clipChatResultForJson } from "./format.ts";
-import { openIndex, openIndexReadOnly, indexPath, indexStatus, type IndexStatus } from "./index-db.ts";
-import { ingest, measureIndexFreshness, BANNER_FRESHNESS_BUDGET, type IndexFreshness } from "./ingest.ts";
+import { cursorclawHome, openIndex, openIndexReadOnly, indexPath, indexStatus, resetIndex, type IndexStatus } from "./index-db.ts";
+import { compactIndex, evictToBudget, formatMb, recallIndexHealth, resolveIndexBudget } from "./index-budget.ts";
+import { ingest, measureIndexFreshness, type IndexFreshness } from "./ingest.ts";
 import { codexHome } from "./paths.ts";
-import {
-  handleUserPromptSubmit,
-  handleSessionStart,
-  handlePostCompact,
-  type UserPromptSubmitPayload,
-} from "./hook.ts";
+import { collectMemoryStatus, formatMemoryStatus } from "./memory-status.ts";
+import { requeueExhaustedMemoryJobs, formatRequeue } from "./memory-requeue.ts";
+import { pruneInertMemoryJobs, formatPrune, MIN_PRUNE_AGE_DAYS } from "./memory-prune.ts";
+import { FOOTPRINT_WARN_BYTES, formatFootprint, measureFootprint } from "./footprint.ts";
 
 const USAGE = [
   "crc chat search \"<query>\" [--days N] [--cwd PATH] [--role r] [--source main|subagent|all]",
   "                           [--limit N] [--context N] [--any] [--all] [--no-tools]",
   "                           [--recent] [--scan] [--no-refresh] [--synonyms] [--json]",
-  "crc chat index [--rebuild] [--status] [--json]",
+  "crc chat index [--rebuild] [--compact] [--status] [--json]",
   "crc memory search \"<query>\" [--days N] [--limit N] [--any] [--no-synonyms]",
   "                             [--cwd PATH] [--cwd-only PATH] [--no-chat] [--json]",
+  "crc memory status [--json] [--home PATH]",
+  "crc memory requeue [--apply] [--include-context-window] [--kind K] [--limit N]",
+  "                   [--retries N] [--json] [--home PATH]",
+  "crc memory prune [--apply] [--older-than-days N] [--json] [--home PATH]",
   "",
   `  --days N     restrict to the last N days (chat default ${DEFAULT_DAYS}, 0 = full history)`,
   "  --cwd PATH   scope to PATH and to other checkouts of the same git origin",
@@ -87,6 +90,16 @@ function readFlags(args: string[]): ParsedFlags | null {
   }
 }
 
+/** The flags of a memory verb. null = the error is already printed. Never ignore a mistyped flag. */
+function readStrict(config: { args: string[]; options: NonNullable<Parameters<typeof parseArgs>[0]>["options"] }): Record<string, unknown> | null {
+  try {
+    return parseArgs({ ...config, allowPositionals: false, strict: true }).values as Record<string, unknown>;
+  } catch (err) {
+    process.stderr.write(`${err instanceof Error ? err.message : String(err)}\n`);
+    return null;
+  }
+}
+
 /** Explicit --home must exist. `false` = error already printed. `undefined` = use default. */
 function explicitHome(values: Record<string, unknown>): string | undefined | false {
   if (typeof values.home !== "string") return undefined;
@@ -120,6 +133,7 @@ function parseFlags(args: string[]): ParsedFlags {
       "no-chat": { type: "boolean", default: false },
       full: { type: "boolean", default: false },
       rebuild: { type: "boolean", default: false },
+      compact: { type: "boolean", default: false },
       status: { type: "boolean", default: false },
       json: { type: "boolean", default: false },
       home: { type: "string" },
@@ -249,7 +263,12 @@ function staleCountLabel(n: number, truncated: boolean): string {
 }
 
 function formatStatusText(report: ReturnType<typeof statusReport>): string {
-  return `index: ${report.path}\nfiles: ${report.files}, messages: ${report.msgs}, source files: ${report.sourceFiles}, stale: ${staleCountLabel(report.staleFiles, report.truncated)}, last ingest: ${report.lastIngestAt ?? "never"}\n`;
+  const budget = resolveIndexBudget();
+  const trimmed = report.evictedFiles > 0 ? `, ${report.evictedFiles} older sessions trimmed (--scan searches them)` : "";
+  return (
+    `index: ${report.path}\nfiles: ${report.files}, messages: ${report.msgs}, source files: ${report.sourceFiles}, stale: ${staleCountLabel(report.staleFiles, report.truncated)}, last ingest: ${report.lastIngestAt ?? "never"}\n` +
+    `size: ${formatMb(report.diskBytes)} on disk, budget ${formatMb(budget.maxBytes)}${trimmed}\n`
+  );
 }
 
 function runChatIndex(args: string[]): number {
@@ -263,17 +282,20 @@ function runChatIndex(args: string[]): number {
   try {
     // --status alone is a pure read: open read-only so it works on read-only
     // filesystems and never touches WAL/schema (evaluator round-1 gap #1).
-    const statusOnly = values.status === true && values.rebuild !== true;
+    // --rebuild and --compact are actions; --status alongside them only adds the report.
+    const statusOnly = values.status === true && values.rebuild !== true && values.compact !== true;
+    if (values.rebuild === true) resetIndex(path);
     const db = statusOnly ? openIndexReadOnly(path) : openIndex(path);
     try {
-      if (values.rebuild === true) {
-        db.exec("DELETE FROM msgs; DELETE FROM files;");
-      }
       if (!statusOnly) {
         const r = ingest(home, db, 0);
+        if (values.compact === true) {
+          evictToBudget(db, resolveIndexBudget());
+          compactIndex(db);
+        }
         if (values.json !== true) {
           process.stdout.write(
-            `ingested ${r.ingested}/${r.scanned} files, ${r.appended} appended (${r.msgs} messages, ${r.pruned} pruned, ${r.elapsedMs}ms)\n`,
+            `ingested ${r.ingested}/${r.scanned} files, ${r.appended} appended (${r.msgs} messages, ${r.pruned} pruned, ${r.evicted} trimmed by the size budget, ${r.elapsedMs}ms)\n`,
           );
         }
       }
@@ -291,47 +313,103 @@ function runChatIndex(args: string[]): number {
   }
 }
 
-/** Read-only one-line index status for hook injection ("" when unavailable). */
-export function indexStatusLine(home = codexHome(), path = indexPath()): string {
-  try {
-    const db = openIndexReadOnly(path);
-    try {
-      const report = statusReport(db, path, home, BANNER_FRESHNESS_BUDGET);
-      return `${report.files} files / ${report.msgs} messages, ${report.sourceFiles} source, ${staleCountLabel(report.staleFiles, report.truncated)} stale, last ingest ${report.lastIngestAt ?? "never"}`;
-    } finally {
-      db.close();
-    }
-  } catch {
-    return "";
+/**
+ * `crc memory status` — read-only snapshot of the native memory pipeline (issue #187).
+ * Before this, an unknown memory verb fell through to usage and exited 0, so a stalled
+ * pipeline was indistinguishable from a healthy one. Exit 1 only when the store cannot
+ * be read at all; an empty-but-readable store is a legitimate 0.
+ */
+export function runMemoryStatus(argv: string[]): number {
+  const values = readStrict({
+    args: argv,
+    options: { json: { type: "boolean" }, home: { type: "string" } },
+  });
+  if (values === null) return 1;
+  const home = typeof values.home === "string" && values.home ? resolve(values.home) : codexHome();
+  const status = collectMemoryStatus(home);
+  const health = recallIndexHealth(indexPath());
+  const footprint = measureFootprint(cursorclawHome());
+  if (values.json === true) {
+    process.stdout.write(`${JSON.stringify({ ...status, recallIndex: health, footprint }, null, 2)}\n`);
+  } else {
+    process.stdout.write(formatMemoryStatus(status));
+    process.stdout.write(
+      health.exists
+        ? `recall index: ${formatMb(health.diskBytes)} on disk, budget ${formatMb(health.budgetBytes)}${health.overBudget ? " — over budget, run crc chat index" : ""}\n`
+        : "recall index: not built\n",
+    );
+    process.stdout.write(
+      `cursorclaw store: ${formatFootprint(footprint)}${footprint.totalBytes > FOOTPRINT_WARN_BYTES ? " — over the 100 MiB target" : ""}\n`,
+    );
   }
+  return status.state === "unavailable" ? 1 : 0;
+}
+
+/**
+ * `crc memory requeue` — return dead-lettered extraction jobs to the host's retry queue
+ * (issue #188). Dry run unless `--apply`, because this writes to the operator's live
+ * memory database. Exit 1 only when the store cannot be read or written; selecting
+ * nothing is a legitimate 0.
+ */
+export function runMemoryRequeue(argv: string[]): number {
+  const values = readStrict({
+    args: argv,
+    options: {
+      apply: { type: "boolean" },
+      "include-context-window": { type: "boolean" },
+      kind: { type: "string" },
+      limit: { type: "string" },
+      retries: { type: "string" },
+      json: { type: "boolean" },
+      home: { type: "string" },
+    },
+  });
+  if (values === null) return 1;
+  const home = typeof values.home === "string" && values.home ? resolve(values.home) : codexHome();
+  const toInt = (raw: unknown): number | undefined => {
+    const n = Number.parseInt(String(raw ?? ""), 10);
+    return Number.isFinite(n) ? n : undefined;
+  };
+  const result = requeueExhaustedMemoryJobs(home, {
+    apply: values.apply === true,
+    includeContextWindow: values["include-context-window"] === true,
+    kind: typeof values.kind === "string" && values.kind ? values.kind : undefined,
+    limit: toInt(values.limit),
+    retries: toInt(values.retries),
+  });
+  if (values.json === true) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  else process.stdout.write(formatRequeue(result));
+  return result.state === "ok" ? 0 : 1;
+}
+
+/**
+ * `crc memory prune` — delete exhausted stage-1 jobs the host can never claim again
+ * (finished over 90 days ago). Dry run unless `--apply`.
+ */
+export function runMemoryPrune(argv: string[]): number {
+  const values = readStrict({
+    args: argv,
+    options: {
+      apply: { type: "boolean" },
+      "older-than-days": { type: "string" },
+      json: { type: "boolean" },
+      home: { type: "string" },
+    },
+  });
+  if (values === null) return 1;
+  const home = typeof values.home === "string" && values.home ? resolve(values.home) : codexHome();
+  const days = Number.parseInt(String(values["older-than-days"] ?? ""), 10);
+  const result = pruneInertMemoryJobs(home, {
+    apply: values.apply === true,
+    olderThanDays: Number.isFinite(days) ? days : MIN_PRUNE_AGE_DAYS,
+  });
+  if (values.json === true) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  else process.stdout.write(formatPrune(result));
+  return result.state === "ok" ? 0 : 1;
 }
 
 
-/** Hook entry: read the Codex hook JSON payload from stdin, print the injection line. */
-async function runHook(event: string): Promise<number> {
-  try {
-    let raw = "";
-    for await (const chunk of process.stdin) raw += chunk;
-    let out = "";
-    if (event === "user-prompt-submit") {
-      out = handleUserPromptSubmit(JSON.parse(raw) as UserPromptSubmitPayload);
-    } else if (event === "session-start") {
-      // `source` distinguishes a fresh start from a post-compaction restart; the
-      // runtime re-fires SessionStart with source "compact" after compacting.
-      const payload = raw.trim() ? JSON.parse(raw) as { cwd?: string; source?: string } : {};
-      out = handleSessionStart(indexStatusLine(), payload.cwd ?? process.cwd(), payload.source);
-    } else if (event === "post-compact") {
-      const payload = raw.trim() ? JSON.parse(raw) as { cwd?: string } : {};
-      // Always "" — PostCompact output is universal-only (see handlePostCompact).
-      out = handlePostCompact(payload.cwd ?? process.cwd());
-    }
-    if (out !== "") process.stdout.write(out);
-    return 0;
-  } catch {
-    return 0; // FAIL-OPEN: a broken payload must never block the session.
-  }
-}
-export function main(argv: string[]): number | Promise<number> {
+export function main(argv: string[]): number {
   if (wantsHelp(argv)) {
     process.stdout.write(`${USAGE}\n`);
     return 0;
@@ -341,15 +419,26 @@ export function main(argv: string[]): number | Promise<number> {
   if ((kind === "chat" || kind === "memory") && sub === "search") {
     return kind === "chat" ? runChatSearch(argv.slice(2)) : runMemorySearch(argv.slice(2));
   }
+  // Remove in the release after the one that drops lifecycle hooks.
+  if (kind === "memory" && sub === "allow-write") {
+    process.stderr.write("crc memory allow-write was removed. A memory write no longer needs a grant, because no hook blocks it; write only when the user asks.\n");
+    return 1;
+  }
+  if (kind === "memory" && sub === "status") {
+    return runMemoryStatus(argv.slice(2));
+  }
+  if (kind === "memory" && sub === "requeue") {
+    return runMemoryRequeue(argv.slice(2));
+  }
+  if (kind === "memory" && sub === "prune") {
+    return runMemoryPrune(argv.slice(2));
+  }
   if (kind === "chat" && sub === "index") {
     if (argv.slice(2).some((a) => a === "help" || a === "/?")) {
       process.stdout.write(`${USAGE}\n`);
       return 0;
     }
     return runChatIndex(argv.slice(2));
-  }
-  if (kind === "hook") {
-    return runHook(sub);
   }
   process.stdout.write(`${USAGE}\n`);
   return 0;
@@ -367,6 +456,8 @@ function realOrSelf(p: string): string {
 const invokedPath = process.argv[1] ? realOrSelf(resolve(process.argv[1])) : "";
 const selfPath = realOrSelf(fileURLToPath(import.meta.url));
 if (invokedPath === selfPath) {
+  // Remove in the release after the one that drops lifecycle hooks.
+  if (process.argv[2] === "hook") process.exit(0);
   Promise.resolve(main(process.argv.slice(2))).then(
     (code) => process.exit(code),
     (err) => {

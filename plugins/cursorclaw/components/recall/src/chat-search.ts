@@ -25,7 +25,7 @@ import {
 } from "./rollout.ts";
 import { loadThreadMeta } from "./threads-db.ts";
 import { repoKeyForCwd, repoKeysEqual, readOriginUrl, type ReadOriginUrl } from "./repo-key.ts";
-import { openIndex, openIndexReadOnly, indexPath, indexStatus } from "./index-db.ts";
+import { openIndex, openIndexReadOnly, indexPath, indexStatus, filesHasColumn } from "./index-db.ts";
 import { ingest, measureIndexFreshness, BANNER_FRESHNESS_BUDGET } from "./ingest.ts";
 import { queryIndex, type ChatOrder } from "./index-search.ts";
 import { expandQueryWords } from "./synonyms.ts";
@@ -80,7 +80,7 @@ export type ChatSearchOptions = {
   order?: ChatOrder;
   /** clock override for deterministic recency scoring in tests. */
   nowMs?: number;
-  /** sidecar index location override (tests); defaults to ~/.codexclaw/recall/index.sqlite. */
+  /** sidecar index location override (tests); defaults to ~/.codexclaw/recall/index-v<schema>.sqlite. */
   indexPath?: string;
   /**
    * How to read a directory's git origin (default: `git -C <cwd> config --get
@@ -220,6 +220,17 @@ function searchViaIndex(
   }
 
   try {
+    // Set for --no-refresh and for a failed read-write open. An empty index would
+    // answer "no hits" for history that exists, so hand over to the raw scan.
+    if (readOnly) {
+      const files = Number((db.prepare("SELECT COUNT(*) AS n FROM files").get() as { n: number }).n);
+      const sources = files === 0 ? listRolloutFiles(shared.home, 0).length : 0;
+      if (sources > 0) {
+        throw new Error(
+          `index is empty although ${sources} session files exist; crc chat index fills it${roWarning ? `; ${roWarning}` : ""}`,
+        );
+      }
+    }
     let refreshed = 0;
     if (!opts.noRefresh && !readOnly) {
       const empty =
@@ -248,6 +259,8 @@ function searchViaIndex(
       nowMs: opts.nowMs,
     });
     if (roWarning) result.warnings.push(roWarning);
+    const trimmed = trimmedHistoryWarning(db, shared.cutoffIso);
+    if (trimmed) result.warnings.push(trimmed);
     // Freshness metadata (evaluator round-1 gap #7): how stale is what you just read?
     const status = indexStatus(db, path);
     const fresh = measureIndexFreshness(shared.home, db, 0, { budget: BANNER_FRESHNESS_BUDGET });
@@ -387,4 +400,23 @@ function contextWindow(
     out.push({ ts: entries[i].ts, role: entries[i].role, text: entries[i].text, isMatch: i === index });
   }
   return out;
+}
+
+/**
+ * Say when the size budget trimmed sessions inside the query window. The index
+ * then answers only for newer sessions, and --scan reads the raw rollouts.
+ */
+function trimmedHistoryWarning(db: ReturnType<typeof openIndexReadOnly>, cutoffIso: string | null): string | null {
+  try {
+    if (!filesHasColumn(db, "evicted")) return null;
+    // Last activity (mtime), not the rollout's creation date: an old rollout that
+    // was appended to this week and then evicted is inside a 7-day window.
+    const row = db.prepare("SELECT COUNT(*) AS n, MAX(mtime_ms) AS newest FROM files WHERE evicted = 1").get() as { n: number; newest: number | null };
+    const n = Number(row.n);
+    if (n === 0 || row.newest === null) return null;
+    if (cutoffIso !== null && Number(row.newest) < Date.parse(cutoffIso)) return null;
+    return `${n} older sessions were trimmed from the index by its size budget; --scan searches them`;
+  } catch {
+    return null;
+  }
 }

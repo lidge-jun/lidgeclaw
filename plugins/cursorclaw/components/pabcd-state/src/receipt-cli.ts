@@ -1,3 +1,5 @@
+import { ensureDurableDir } from "./codexclaw-dir.ts";
+import { DurableStateDisabledError, evidenceDir } from "./state-root.ts";
 /**
  * receipt-cli.ts — `crc receipt test` (075).
  *
@@ -12,6 +14,7 @@
  * update) has no business closing a check with the tree it just changed.
  */
 import { spawnSync } from "node:child_process";
+import { withCwd } from "./cwd-flag.ts";
 import { commandInvocation } from "./win-exec.ts";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -19,13 +22,15 @@ import { readState } from "./state.ts";
 import { compareSource, gitEnv } from "./source-identity.ts";
 import { resolveSessionSource } from "./session-source.ts";
 import { captureSessionSourceIdentity } from "./session-source-identity.ts";
-import { STATE_DIR, sanitizeKey } from "./state.ts";
+import { sanitizeKey } from "./state.ts";
 
 export interface ReceiptCliArgs {
   verb: "test" | "help";
   cwd: string;
   session?: string;
   command: string[];
+  /** --cwd as typed, repeated in printed advice. */
+  cwdFlag?: string;
   /** #49: repo-relative paths the check command is expected to rewrite. */
   generated?: string[];
 }
@@ -49,7 +54,7 @@ export function parseReceiptCliArgs(argv: string[], cwd: string): ReceiptCliArgs
     const a = argv[i];
     if (a === "--") { i++; break; }
     if (a === "--session") out.session = argv[++i];
-    else if (a === "--cwd") out.cwd = argv[++i] ?? cwd;
+    else if (a === "--cwd") { out.cwdFlag = argv[++i]; out.cwd = out.cwdFlag ?? cwd; }
     else if (a === "--generated") {
       const v = argv[++i];
       if (typeof v !== "string" || v.length === 0) {
@@ -66,39 +71,50 @@ export function parseReceiptCliArgs(argv: string[], cwd: string): ReceiptCliArgs
 /** One receipt per session, at a fixed name, so a failed re-run cannot leave an
  *  earlier success behind under a different filename. */
 export function receiptPathFor(cwd: string, sessionId: string): string {
-  return join(cwd, STATE_DIR, "evidence", sanitizeKey(sessionId), "test-receipt.json");
+  return join(evidenceDir(cwd), sanitizeKey(sessionId), "test-receipt.json");
 }
 
 export interface ReceiptCliResult { output: string; code: number }
 
 export function runReceiptCli(args: ReceiptCliArgs): ReceiptCliResult {
+  try {
+    return runReceiptCliInner(args);
+  } catch (err) {
+    if (err instanceof DurableStateDisabledError) return { output: `receipt: ${err.message}`, code: 1 };
+    throw err;
+  }
+}
+
+function runReceiptCliInner(args: ReceiptCliArgs): ReceiptCliResult {
   if (args.verb === "help") {
     return {
       output: [
         "crc receipt — record a check receipt that binds a command's result to a source tree",
         "",
         "Usage:",
-        "  crc receipt test --session <id> [--cwd <path>] [--generated <path>]... -- <command> [args...]",
+        "  crc receipt test [--session <id>] [--cwd <path>] [--generated <path>]... -- <command> [args...]",
         "  crc receipt --help",
         "",
         "Notes:",
         "  Everything after `--` is the command; nothing before it is.",
+        "  Omit --session inside an agent session; a plain terminal must pass it.",
         "  The session must be at phase C — a receipt is produced during Check.",
-        "  The receipt is written to <cwd>/.codexclaw/evidence/<session>/test-receipt.json",
+        "  The receipt is written to <evidence root>/<session>/test-receipt.json (<cwd>/.codexclaw/evidence",
+        "  in repo mode; crc state path prints the root)",
         "  and is refused if the command changes the source while it runs.",
         "  --generated declares paths the check REGENERATES by design (a validator that",
         "  rebuilds its own artifacts). Repeatable. Undeclared rewrites are still refused.",
         "",
         "Example:",
-        "  crc receipt test --session <id> -- npm test",
+        "  crc receipt test -- npm test",
       ].join("\n"),
       code: 0,
     };
   }
   const session = (args.session ?? "").trim();
-  if (session.length === 0) return { output: "receipt test: --session <id> is required", code: 1 };
+  if (session.length === 0) return { output: "receipt test: --session <id> is required outside an agent session", code: 1 };
   if (args.command.length === 0) {
-    return { output: "receipt test: a command is required after `--`, e.g. `crc receipt test --session <id> -- npm test`", code: 1 };
+    return { output: `receipt test: a command is required after \`--\`, e.g. \`${withCwd("crc receipt test -- npm test", args.cwdFlag)}\``, code: 1 };
   }
   const state = readState(args.cwd, session);
   if (state.phase !== "C") {
@@ -106,12 +122,15 @@ export function runReceiptCli(args: ReceiptCliArgs): ReceiptCliResult {
   }
   if (!state.checkEpoch) {
     return {
-      output: "receipt test: no check binding on this session. Step back with `crc orchestrate B` and re-enter `crc orchestrate C` to mint one (this cycle predates CHECK-BINDING-01).",
+      output: `receipt test: no check binding on this session. Step back with \`${withCwd("crc orchestrate B", args.cwdFlag)}\` and re-enter \`${withCwd("crc orchestrate C", args.cwdFlag)}\` to mint one (this cycle predates CHECK-BINDING-01).`,
       code: 1,
     };
   }
 
   const path = receiptPathFor(args.cwd, session);
+  // 261020: validate the durable root BEFORE touching anything under it, so a disabled or
+  // redirected root never has a file removed (security review r2).
+  ensureDurableDir(args.cwd);
   // Clear first: a stale success must not survive a failing re-run.
   rmSync(path, { force: true });
 
@@ -157,7 +176,7 @@ export function runReceiptCli(args: ReceiptCliArgs): ReceiptCliResult {
       output: [
         `receipt test: the command changed the source while running (${cmp.detail}); no receipt written — a check cannot certify a tree it rewrote.`,
         "If the check REGENERATES artifacts by design, declare them:",
-        "  crc receipt test --session <id> --generated <path> -- <command>",
+        `  ${withCwd("crc receipt test --generated <path> -- <command>", args.cwdFlag)}`,
         "(repeatable; a path covers that file or that directory. Undeclared rewrites are still refused.)",
       ].join("\n"),
       code: 1,
@@ -178,6 +197,7 @@ export function runReceiptCli(args: ReceiptCliArgs): ReceiptCliResult {
     // Recorded so a reader can see WHICH rewrites the check was allowed to make.
     ...(args.generated && args.generated.length > 0 ? { generatedPaths: args.generated } : {}),
   };
+  ensureDurableDir(args.cwd);
   mkdirSync(join(path, ".."), { recursive: true });
   writeFileSync(path, `${JSON.stringify(receipt, null, 2)}\n`);
   return { output: path, code: 0 };

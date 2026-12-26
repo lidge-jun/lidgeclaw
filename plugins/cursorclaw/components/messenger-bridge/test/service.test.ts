@@ -63,19 +63,19 @@ test("uninstall/status are safe no-ops when not installed", () => {
     assert.equal(un.ok, true);
     assert.match(un.message, /not installed|nothing to remove/);
     assert.equal(st.ok, true);
-    assert.equal(st.message, "cxc service: not installed.");
+    assert.equal(st.message, "crc service: not installed.");
   } else if (process.platform === "linux") {
     // systemd: missing unit -> polite no-op; status also tolerates no systemd.
     assert.equal(un.ok, true);
-    assert.equal(un.message, "cxc service: not installed.");
+    assert.equal(un.message, "crc service: not installed.");
     assert.equal(st.ok, true);
     assert.match(st.message, /not installed|systemd not available/);
   } else if (process.platform === "win32") {
     // Task Scheduler: query misses the task -> polite no-op.
     assert.equal(un.ok, true);
-    assert.equal(un.message, "cxc service: not installed.");
+    assert.equal(un.message, "crc service: not installed.");
     assert.equal(st.ok, true);
-    assert.equal(st.message, "cxc service: not installed.");
+    assert.equal(st.message, "crc service: not installed.");
   } else {
     // Every other OS reports "unsupported" honestly rather than pretending.
     assert.equal(un.ok, false);

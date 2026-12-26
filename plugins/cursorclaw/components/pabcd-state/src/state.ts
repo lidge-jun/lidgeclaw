@@ -1,98 +1,23 @@
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  writeFileSync,
-  appendFileSync,
-  linkSync,
-  rmSync,
-  statSync,
-} from "node:fs";
+import { ensureCodexclawDir, ensureDurableDir } from "./codexclaw-dir.ts";
+import { DurableStateDisabledError, durableDir, ensurePrivacyExcludes } from "./state-root.ts";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, appendFileSync, linkSync, rmSync, statSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { isAbsolute, join, resolve } from "node:path";
 import { renameWithRetry } from "./atomic-write.ts";
 import { type InterviewTracker, reconstructInterview, normalizeInterview, isInterviewReady } from "./interview.ts";
 import type { SourceIdentity } from "./source-identity.ts";
+import { reconstructPlanEntry, type PlanEntry } from "./plan-delta.ts";
 import { splitLines } from "./text-lines.ts";
 
 export type Phase = "IDLE" | "I" | "P" | "A" | "B" | "C" | "D";
 // Work phases run the IPABCD cycle; IDLE is the closed/rest state a cycle returns to.
 export const WORK_PHASES: readonly Phase[] = ["I", "P", "A", "B", "C", "D"];
 export const ALL_PHASES: readonly Phase[] = ["IDLE", ...WORK_PHASES];
-// PHASES kept as the work-phase list for back-compat (hook directive lookups iterate I..D).
-export const PHASES: readonly Phase[] = WORK_PHASES;
 
 export interface Flags {
   interview: boolean;
   auditPassed: boolean;
   checkPassed: boolean;
-}
-
-/**
- * EVIDENCE-TERMINAL-01: one subagent whose evidence verification ran out of retries.
- *
- * Identity is `(agentId, turnId)`. `agent_id` is OPTIONAL in the SubagentStop payload,
- * and sanitizeKey maps every empty value to the same literal, so records without a
- * canonical agent id would all collide into one entry — resolving one would erase the
- * verdict for several distinct workers. Those records are stored `resolvable: false`
- * and cannot be cleared by id.
- */
-export interface UnverifiedSubagent {
-  agentId: string;
-  turnId: string;
-  agentType: string;
-  attempts: number;
-  /** the path the child claimed, length-capped; never the child's prose. */
-  receiptClaimed: string;
-  recordedAt: string;
-  /** false when the payload carried no canonical agent id (collision-prone). */
-  resolvable: boolean;
-}
-
-/** Retention cap for the tombstone list. Overflow sets `unverifiedCorrupt`. */
-export const MAX_UNVERIFIED_SUBAGENTS = 64;
-/** Longest claimed-receipt path retained. */
-export const MAX_RECEIPT_CLAIM_LEN = 256;
-
-/**
- * Rebuild the tombstone list defensively.
- *
- * ABSENT is the old-schema case and is clean (`[]`). PRESENT-but-malformed is
- * corruption: reconstructing corrupt verdict data to a clean `[]` would silently
- * resolve every tombstone, which is the exact fail-open this record exists to prevent.
- * Overflow is also flagged rather than dropping an unresolved verdict.
- */
-export function reconstructUnverified(raw: unknown): { entries: UnverifiedSubagent[]; corrupt: boolean } {
-  if (raw === undefined || raw === null) return { entries: [], corrupt: false };
-  if (!Array.isArray(raw)) return { entries: [], corrupt: true };
-  const entries: UnverifiedSubagent[] = [];
-  let corrupt = false;
-  for (const item of raw) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) {
-      corrupt = true;
-      continue;
-    }
-    const o = item as Record<string, unknown>;
-    if (typeof o.agentId !== "string" || typeof o.recordedAt !== "string") {
-      corrupt = true;
-      continue;
-    }
-    if (entries.length >= MAX_UNVERIFIED_SUBAGENTS) {
-      corrupt = true;
-      break;
-    }
-    entries.push({
-      agentId: o.agentId,
-      turnId: typeof o.turnId === "string" ? o.turnId : "",
-      agentType: typeof o.agentType === "string" ? o.agentType : "worker",
-      attempts: Number.isInteger(o.attempts) ? (o.attempts as number) : 0,
-      receiptClaimed:
-        typeof o.receiptClaimed === "string" ? o.receiptClaimed.slice(0, MAX_RECEIPT_CLAIM_LEN) : "",
-      recordedAt: o.recordedAt,
-      resolvable: o.resolvable !== false,
-    });
-  }
-  return { entries, corrupt };
 }
 
 /**
@@ -125,55 +50,7 @@ export interface State {
   updatedAt: string;
   flags: Flags;
   supersededBy: string | null;
-  injectedTurns: string[];
-  lastInjectedPhase: Phase | null;
-  orchestrationActive: boolean;
   interview: InterviewTracker | null;
-  // L6 Stop-continuation stagnation guard: the phase the Stop hook last blocked on and
-  // how many consecutive blocks have happened there. A real transition resets these;
-  // the Stop loop releases once the count would exceed MAX_STOP_BLOCKS (no infinite loop).
-  stopBlockPhase: Phase | null;
-  stopBlockCount: number;
-  /** the work phase the last Stop block was counted against. */
-  stopBlockWorkPhaseId: string | null;
-  /**
-   * High-water mark of objective-metric rows seen at a Stop. Tells a new
-   * observation from an old one: the plateau check answers "is this better",
-   * but only a cursor answers "is this new".
-   */
-  stopMetricCursor: number;
-  /** Stop blocks this session, never reset — the loop's absolute bound. */
-  stopBlockTotal: number;
-  // 260714 wp3 (IDLE-EDIT-ADVISORY-01): true once this session saw a loop-arm request
-  // (detectLoopArmRequest). Retained across D-close (multi-cycle re-arm nudge is the
-  // feature); cleared only by explicit reset (operator stand-down).
-  loopArmSeen: boolean;
-  // 260714 wp3: gated-edit counter for the IDLE-edit advisory frequency guard
-  // (inject on count % 5 === 0). Reset at every cycle close (clearedIdle).
-  idleEditNudges: number;
-  // MEMORY-WRITE-GATE-01 (260909 wp1-A): this session's UserPromptSubmit saw an
-  // explicit remember idiom (detectMemoryWriteRequest) that no memory write has
-  // spent yet. Consumed by the PreToolUse gate, so one request authorizes the turn
-  // that asked rather than the whole session.
-  memoryWriteRequested: boolean;
-  // The turn that raised memoryWriteRequested, or null when the payload carried no
-  // turn id. The gate refuses a marker stamped with a DIFFERENT turn: without it a
-  // request made ten turns ago would still be spendable.
-  memoryWriteTurn: string | null;
-  // An operator grant from `crc memory allow-write`. Outranks the idiom marker and is
-  // spent by the same single write, which is what makes automation reproducible
-  // without leaving the surface permanently open.
-  memoryWriteGrant: boolean;
-  /**
-   * EVIDENCE-TERMINAL-01 (260826): SubagentStop verifications that exhausted their
-   * retry budget without a valid receipt. The child is RELEASED — a gate that keeps
-   * re-prompting a child which provably cannot write the receipt is an infinite loop,
-   * not a safeguard — but the verdict is not dropped: GOAL-COMPLETE-GATE-01 denies
-   * `update_goal {status:"complete"}` while any entry is unresolved.
-   */
-  unverifiedSubagents: UnverifiedSubagent[];
-  /** true when the tombstone record could not be trusted (malformed or overflowed). */
-  unverifiedCorrupt: boolean;
   /**
    * SOURCE-DELTA-01 (050): the source identity captured on entry to B, and null
    * everywhere else. B is the implementation phase, so if this still matches the
@@ -184,27 +61,33 @@ export interface State {
    * other edge has a question to ask of it.
    */
   phaseEntrySource: SourceIdentity | null;
+  /**
+   * #315: the bound plan unit (absolute path + content digest) captured on entry to
+   * B. A changed digest satisfies SOURCE-DELTA-01 like a changed source, so plans
+   * kept outside the commit still count. Held through C only so a C>B rework edge
+   * knows which unit to re-record; null on every other phase.
+   */
+  phaseEntryPlan?: PlanEntry | null;
   /** Source root pinned at B entry; retained so deleting a binding cannot switch Check to native. */
   boundSourceRoot?: string;
   /**
-   * REVIEW-BINDING-01 (060): the plan unit P>A validated for this cycle, stored
-   * relative to cwd, plus a nonce minted on the same edge.
-   *
-   * A round records both; A>B requires them to match. Without the epoch,
-   * re-planning through A>P and back to P>A over the same unit would leave the
-   * earlier approval looking valid — same session, same work-phase, same files.
-   *
-   * Both belong to one A and are read back as null on any other phase, the same
-   * discipline as phaseEntrySource: a value must not outlive the span it describes.
+   * 060: the plan unit P>A validated for this cycle, relative to cwd. A>B records its
+   * digest. Null on every phase but A, like phaseEntrySource: a value must not outlive
+   * the span it describes.
    */
   planUnit: string | null;
-  planEpoch: string | null;
+  /**
+   * The work-phase this cycle is for, fixed at P>A. Deriving it from the plan on every
+   * edge let a question about the running phase move the cycle to the next one. Held
+   * through A, B and C; absent in state written before the field existed.
+   */
+  cycleWorkPhaseId?: string;
   /**
    * CHECK-BINDING-01 (075): a nonce minted on entry to C. A test receipt records
    * the epoch it was produced under, and C>D requires a match, so a receipt from
    * an earlier check — or from another session — cannot be spent twice.
    *
-   * Lives only in C, like planEpoch lives only in A.
+   * Lives only in C, like planUnit lives only in A.
    */
   checkEpoch: string | null;
   /**
@@ -237,6 +120,10 @@ export interface LedgerEntry {
    */
   checkEpoch?: string | null;
   closedWorkPhaseId?: string | null;
+  /** #315: B>C accepted on the plan unit alone — its path and digests before/after B. */
+  planDelta?: { path: string; before: string; after: string };
+  /** RESEARCH-GATE-01: size and reason, or record name and digest, accepted at P>A. */
+  research?: { size: string; reason?: string; record?: string; sha256?: string };
 }
 
 export const STATE_DIR = ".codexclaw";
@@ -252,9 +139,8 @@ export function sanitizeKey(value: string): string {
 }
 
 /**
- * SessionStart must bind the exact identity that later `orchestrate --session`
- * looks up. Reject values that state-path sanitization would rewrite so the
- * bootstrap cannot publish a state file under a different or colliding key.
+ * Reject values that state-path sanitization would rewrite, so state is never
+ * published under a different or colliding key.
  */
 export function isCanonicalSessionId(value: string): boolean {
   return value.length > 0 && sanitizeKey(value) === value;
@@ -299,25 +185,9 @@ export function defaultState(sessionId: string, slug = ""): State {
     updatedAt: new Date().toISOString(),
     flags: { interview: false, auditPassed: false, checkPassed: false },
     supersededBy: null,
-    injectedTurns: [],
-    lastInjectedPhase: null,
-    orchestrationActive: false,
     interview: null,
-    stopBlockPhase: null,
-    stopBlockCount: 0,
-    stopBlockWorkPhaseId: null,
-    stopMetricCursor: 0,
-    stopBlockTotal: 0,
-    loopArmSeen: false,
-    idleEditNudges: 0,
-    memoryWriteRequested: false,
-    memoryWriteTurn: null,
-    memoryWriteGrant: false,
-    unverifiedSubagents: [],
-    unverifiedCorrupt: false,
     phaseEntrySource: null,
     planUnit: null,
-    planEpoch: null,
     checkEpoch: null,
     dcloseRecovery: null,
   };
@@ -327,7 +197,7 @@ function sessionsDir(cwd: string): string {
   return join(cwd, STATE_DIR, SESSIONS_SUBDIR);
 }
 
-function statePath(cwd: string, sessionId: string): string {
+export function statePath(cwd: string, sessionId: string): string {
   return join(sessionsDir(cwd), `${sanitizeKey(sessionId)}.json`);
 }
 
@@ -367,11 +237,11 @@ export function findForeignSessionCopies(
 }
 
 /**
- * Materialize a fresh Codex session without resetting a resumed one.
+ * Create a missing IDLE state without resetting an existing one.
  *
  * The complete default is written beside the final path before an exclusive hard
  * link publishes it. `linkSync` is atomic at the destination: concurrent
- * SessionStart hooks race safely, and an existing valid OR corrupt file is never
+ * commands race safely, and an existing valid OR corrupt file is never
  * normalized or overwritten here. Later FSM mutations continue to own recovery
  * through readState/writeState.
  */
@@ -384,6 +254,9 @@ export function ensureState(
     throw new TypeError("sessionId must be a canonical state key");
   }
   const dir = sessionsDir(cwd);
+  ensureCodexclawDir(cwd);
+  // 261020: local/external/none keep the checkout's .codexclaw and codexclaw.json out of git.
+  ensurePrivacyExcludes(cwd);
   mkdirSync(dir, { recursive: true });
   const finalPath = statePath(cwd, sessionId);
   const tmp = `${finalPath}.${process.pid}.${randomUUID()}.tmp`;
@@ -396,8 +269,8 @@ export function ensureState(
       const code = err && typeof err === "object" && "code" in err ? String(err.code) : "";
       if (code === "EEXIST") return false;
       // Hard links need NTFS and a single volume. FAT32/exFAT sticks (and some
-      // mounted shares) answer EPERM/ENOTSUP/EXDEV instead, and this runs from the
-      // SessionStart hook - a throw here kills session bootstrap (defect #13).
+      // mounted shares) answer EPERM/ENOTSUP/EXDEV instead, and a throw here
+      // would stop the first command of a session (defect #13).
       if (code === "EPERM" || code === "ENOTSUP" || code === "EXDEV") {
         try {
           // "wx" gives the same exclusive-create semantics without hard links.
@@ -528,62 +401,7 @@ export function readStateStrict(cwd: string, sessionId: string): { state: State;
         checkPassed: parsed.flags?.checkPassed === true,
       },
       supersededBy: typeof parsed.supersededBy === "string" ? parsed.supersededBy : null,
-      injectedTurns:
-        Array.isArray(parsed.injectedTurns) && parsed.injectedTurns.every((x) => typeof x === "string")
-          ? parsed.injectedTurns
-          : [],
-      lastInjectedPhase:
-        typeof parsed.lastInjectedPhase === "string" && PHASES.includes(parsed.lastInjectedPhase as Phase)
-          ? (parsed.lastInjectedPhase as Phase)
-          : null,
-      orchestrationActive: parsed.phase === "IDLE" ? false : parsed.orchestrationActive === true,
       interview: reconstructInterview(parsed.interview),
-      // L6: strict reconstruction of the stagnation-guard fields (default-safe so an
-      // old session file without them reads as a fresh counter).
-      stopBlockPhase:
-        typeof parsed.stopBlockPhase === "string" && ALL_PHASES.includes(parsed.stopBlockPhase as Phase)
-          ? (parsed.stopBlockPhase as Phase)
-          : null,
-      stopBlockCount:
-        typeof parsed.stopBlockCount === "number" && Number.isFinite(parsed.stopBlockCount) && parsed.stopBlockCount >= 0
-          ? Math.floor(parsed.stopBlockCount)
-          : 0,
-      // 050: old session files read as null/0 — a fresh cursor and no prior work phase,
-      // which makes the first Stop after an upgrade count as 1 rather than skipping ahead.
-      stopBlockWorkPhaseId:
-        typeof parsed.stopBlockWorkPhaseId === "string" && parsed.stopBlockWorkPhaseId.length > 0
-          ? parsed.stopBlockWorkPhaseId
-          : null,
-      stopMetricCursor:
-        typeof parsed.stopMetricCursor === "number" && Number.isFinite(parsed.stopMetricCursor) && parsed.stopMetricCursor >= 0
-          ? Math.floor(parsed.stopMetricCursor)
-          : 0,
-      stopBlockTotal:
-        typeof parsed.stopBlockTotal === "number" && Number.isFinite(parsed.stopBlockTotal) && parsed.stopBlockTotal >= 0
-          ? Math.floor(parsed.stopBlockTotal)
-          : 0,
-      // 260714 wp3: strict reconstruction (old files read false/0 — backward-compatible).
-      loopArmSeen: parsed.loopArmSeen === true,
-      idleEditNudges:
-        typeof parsed.idleEditNudges === "number" && Number.isFinite(parsed.idleEditNudges) && parsed.idleEditNudges >= 0
-          ? Math.floor(parsed.idleEditNudges)
-          : 0,
-      // MEMORY-WRITE-GATE-01: strict reconstruction. A state file written before this
-      // field existed reads false — an upgrade must not silently hand an old session a
-      // standing authorization to write memory.
-      memoryWriteRequested: parsed.memoryWriteRequested === true,
-      memoryWriteTurn:
-        typeof parsed.memoryWriteTurn === "string" && parsed.memoryWriteTurn.length > 0
-          ? parsed.memoryWriteTurn
-          : null,
-      memoryWriteGrant: parsed.memoryWriteGrant === true,
-      // EVIDENCE-TERMINAL-01: an ABSENT field is an old state file and rebuilds
-      // clean; a PRESENT but malformed one is corruption and must not be laundered
-      // into an empty (= all resolved) list. `unverifiedCorrupt` is sticky: it is
-      // set by reconstruction OR by a previously persisted true.
-      unverifiedSubagents: reconstructUnverified(parsed.unverifiedSubagents).entries,
-      unverifiedCorrupt:
-        parsed.unverifiedCorrupt === true || reconstructUnverified(parsed.unverifiedSubagents).corrupt,
       // 050: strict reconstruction. Sessions written before this field existed read
       // as null, which the B>C gate treats as "no snapshot, nothing to compare" —
       // an upgrade must not retroactively refuse a cycle already in flight.
@@ -591,10 +409,16 @@ export function readStateStrict(cwd: string, sessionId: string): { state: State;
       // found on any other phase is stale by definition and reading it back would
       // keep the invariant true only by accident.
       phaseEntrySource: parsed.phase === "B" ? reconstructSourceIdentity(parsed.phaseEntrySource) : null,
+      // #315: present only while a plan entry is held, so a state that never reached B
+      // keeps its exact persisted shape.
+      ...((parsed.phase === "B" || parsed.phase === "C") && reconstructPlanEntry(parsed.phaseEntryPlan)
+        ? { phaseEntryPlan: reconstructPlanEntry(parsed.phaseEntryPlan) } : {}),
       ...(typeof parsed.boundSourceRoot === "string" && isAbsolute(parsed.boundSourceRoot) ? { boundSourceRoot: parsed.boundSourceRoot } : {}),
-      // 060: only A can hold a plan binding — minted at P>A, consumed at A>B.
+      ...((parsed.phase === "A" || parsed.phase === "B" || parsed.phase === "C")
+        && typeof parsed.cycleWorkPhaseId === "string" && parsed.cycleWorkPhaseId.length > 0
+        ? { cycleWorkPhaseId: parsed.cycleWorkPhaseId } : {}),
+      // 060: only A can hold the plan unit, set at P>A and consumed at A>B.
       planUnit: parsed.phase === "A" && typeof parsed.planUnit === "string" && parsed.planUnit.length > 0 ? parsed.planUnit : null,
-      planEpoch: parsed.phase === "A" && typeof parsed.planEpoch === "string" && parsed.planEpoch.length > 0 ? parsed.planEpoch : null,
       // 075: only C can hold a check binding — minted at B>C, consumed at C>D.
       // 050 wp5: a D-close marker keeps its check epoch alive into IDLE. The marker is
       // written before the plan commit and cleared after both ledgers are paid, so a
@@ -616,6 +440,7 @@ export function readStateStrict(cwd: string, sessionId: string): { state: State;
 
 export function writeState(cwd: string, next: State): void {
   const dir = sessionsDir(cwd);
+  ensureCodexclawDir(cwd);
   mkdirSync(dir, { recursive: true });
   const finalPath = statePath(cwd, next.sessionId);
   const tmp = `${finalPath}.${process.pid}.${Date.now()}.tmp`;
@@ -635,63 +460,30 @@ export function writeState(cwd: string, next: State): void {
   }
 }
 
-/** Bounded wait for the per-session lock: ~10 tries over ~250ms total. */
-const LOCK_RETRY_DELAYS_MS = [5, 10, 15, 20, 25, 30, 35, 40, 35, 35] as const;
-
-/**
- * Run `fn` under an exclusive per-session lock.
- *
- * `writeState` is atomic PUBLICATION, not a serialized read-modify-write: concurrent
- * hooks (several subagents stopping at once) each read the same snapshot, mutate their
- * own field, and the last writer silently erases the others. For advisory counters that
- * was tolerable; for a security verdict it is not. Callers that must not lose a
- * concurrent update re-read INSIDE this callback.
- *
- * `wx` gives atomic create-or-fail with no new dependency. There is deliberately NO
- * stale-lock breaker: pathname-based read/rename/unlink recovery is TOCTOU-racy, and
- * two processes that both judge a lock stale can enter concurrently and lose a verdict.
- * Instead acquisition simply EXHAUSTS, and the caller takes its deny-only path — a
- * wedged lock costs a denied completion (recoverable, visible) rather than a silently
- * dropped verdict (undetectable). The critical section is one small JSON write, so a
- * genuinely stuck lock means the process died holding it; the stale `.lock` file is
- * then visible on disk and removable by hand.
- */
-
-function sleepSyncMs(ms: number): void {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
-
-export function withSessionLock<T>(cwd: string, sessionId: string, fn: () => T): T {
-  const dir = sessionsDir(cwd);
-  mkdirSync(dir, { recursive: true });
-  const lockPath = `${statePath(cwd, sessionId)}.lock`;
-  let held = false;
-  for (let attempt = 0; !held; attempt++) {
-    try {
-      writeFileSync(lockPath, `${process.pid}`, { flag: "wx" });
-      held = true;
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException)?.code;
-      if (code !== "EEXIST") throw err;
-      if (attempt >= LOCK_RETRY_DELAYS_MS.length) throw err;
-      sleepSyncMs(LOCK_RETRY_DELAYS_MS[attempt]);
-    }
-  }
-  try {
-    return fn();
-  } finally {
-    try {
-      rmSync(lockPath, { force: true });
-    } catch {
-      /* best-effort release */
-    }
-  }
-}
-
 export function appendLedger(cwd: string, entry: LedgerEntry): void {
-  const dir = join(cwd, STATE_DIR);
+  // The transition ledger is DURABLE (state-root.ts). Mode none skips it rather than
+  // failing the transition that is being recorded.
+  let dir: string;
+  try {
+    dir = ensureDurableDir(cwd);
+  } catch (err) {
+    if (err instanceof DurableStateDisabledError) return;
+    throw err;
+  }
   mkdirSync(dir, { recursive: true });
   appendFileSync(join(dir, LEDGER_FILE), `${JSON.stringify(entry)}\n`);
+}
+
+/** Every row of a ledger; a missing file has none, and a damaged row throws. */
+export function readJsonlObjects(path: string): Array<Record<string, unknown>> {
+  if (!existsSync(path)) return [];
+  return readFileSync(path, "utf8").split("\n").filter((line) => line.trim() !== "")
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
+/** The durable transition ledger path for cwd (state-root.ts). */
+export function ledgerPath(cwd: string): string {
+  return join(durableDir(cwd), LEDGER_FILE);
 }
 
 /** 131/D2': a recorded interview scan event (durable scan-evidence). */
@@ -734,7 +526,7 @@ export interface InterviewEvent {
 }
 
 function interviewsDir(cwd: string): string {
-  return join(cwd, STATE_DIR, INTERVIEWS_SUBDIR);
+  return join(durableDir(cwd), INTERVIEWS_SUBDIR);
 }
 
 function interviewLedgerPath(cwd: string, sessionId: string): string {
@@ -747,6 +539,12 @@ function interviewLedgerPath(cwd: string, sessionId: string): string {
  */
 export function appendInterviewEvent(cwd: string, entry: InterviewEvent): void {
   const dir = interviewsDir(cwd);
+  try {
+    ensureDurableDir(cwd);
+  } catch (err) {
+    if (err instanceof DurableStateDisabledError) return;
+    throw err;
+  }
   mkdirSync(dir, { recursive: true });
   appendFileSync(interviewLedgerPath(cwd, entry.sessionId), `${JSON.stringify(entry)}\n`);
 }

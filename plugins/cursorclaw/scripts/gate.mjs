@@ -14,19 +14,44 @@
  *    L9/L12, whose runtime later shipped via 091/092/093 and 121/122).
  *  - Rows decomposed inside another doc (no own decade file) are allowlisted.
  *  - checkForbiddenClaims uses NARROW false-enforcement patterns; a line opts out with a
- *    trailing `<!-- gate-ok: <reason> -->` when the claim is genuinely hook-backed. It
+ *    trailing `<!-- gate-ok: <reason> -->` when the claim is true for another host. It
  *    scans SKILL.md and nested reference markdown plus declared SOT structure markdown; lines
  *    that NEGATE the phrase ("no hook enforces ...") or CITE it as an example/violation
  *    are exempt, since those are the opposite of a false assertion.
- *  - checkCounts reads the real manifest at `.cursor-plugin/plugin.json`.
  */
-import { readdirSync, readFileSync, existsSync } from "node:fs";
-import { join, dirname, relative, sep } from "node:path";
-import { fileURLToPath } from "node:url";
+import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
+import { join, dirname, relative, resolve, sep } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { check as inventoryCheck } from "./inventory.mjs";
+import { checkSkillNames, checkSkillText } from "./skill-hosts.mjs";
+import { checkPromptArchitecture as promptArchitectureCheck } from "./check-prompt-architecture.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = join(HERE, "..", "..", "..");
+
+/**
+ * 261020: the devlog root comes from the state resolver (crc devlog path). cursorclaw itself
+ * resolves to repo mode, so this is <root>/devlog here; without a built dist the historical
+ * layout is assumed.
+ */
+let resolveDevlogRoot = (repoRoot) => join(repoRoot, "devlog");
+try {
+  const stateRoot = await import(pathToFileURL(join(HERE, "..", "components", "pabcd-state", "dist", "state-root.js")).href);
+  resolveDevlogRoot = (repoRoot) => stateRoot.devlogDir(repoRoot) ?? join(repoRoot, "devlog");
+} catch {
+  // dist not built yet: keep <root>/devlog
+}
+
+/** The devlog root the gate reads for a repository (exported for the external-mode test). */
+export function devlogRootFor(repoRoot) {
+  return resolveDevlogRoot(repoRoot);
+}
+
+/** The mvp_hard dir the gate validates, as an absolute path. */
+export function mvpHardPathFor(repoRoot) {
+  return mvpHardDir(repoRoot);
+}
+
 /**
  * Resolve the mvp_hard plan dir. It originally lived under `devlog/_plan/mvp_hard`, but
  * finished tracks may be archived to `devlog/_fin/mvp_hard`. Prefer the live `_plan`
@@ -34,10 +59,12 @@ export const REPO_ROOT = join(HERE, "..", "..", "..");
  * INDEX after a reorg, without hardcoding a single path.
  */
 function mvpHardDir(repoRoot) {
-  const planDir = join("devlog", "_plan", "mvp_hard");
-  if (existsSync(join(repoRoot, planDir))) return planDir;
-  const finDir = join("devlog", "_fin", "mvp_hard");
-  if (existsSync(join(repoRoot, finDir))) return finDir;
+  // Absolute: an external devlog may sit on another Windows drive, where relative() cannot bridge.
+  const devlog = resolve(resolveDevlogRoot(repoRoot));
+  const planDir = join(devlog, "_plan", "mvp_hard");
+  if (existsSync(planDir)) return planDir;
+  const finDir = join(devlog, "_fin", "mvp_hard");
+  if (existsSync(finDir)) return finDir;
   return planDir; // default to the live path for the "missing INDEX" violation message
 }
 
@@ -77,7 +104,7 @@ export function parseIndexRows(indexText) {
 
 /** Resolve the single loop doc for a decade, or null if zero / multiple top-level docs. */
 function resolveLoopDoc(repoRoot, decade) {
-  const dir = join(repoRoot, mvpHardDir(repoRoot));
+  const dir = mvpHardDir(repoRoot);
   if (!existsSync(dir)) return null;
   // a "top-level" loop doc starts with exactly the decade then `_` (e.g. 090_...); a
   // sub-loop (091_...) shares the decade prefix only when decade is itself 09x. Match
@@ -89,7 +116,7 @@ function resolveLoopDoc(repoRoot, decade) {
 export function checkStatusSync(repoRoot = REPO_ROOT) {
   const violations = [];
   const mvpHard = mvpHardDir(repoRoot);
-  const indexPath = join(repoRoot, mvpHard, "000_INDEX.md");
+  const indexPath = join(mvpHard, "000_INDEX.md");
   if (!existsSync(indexPath)) return { ok: false, violations: [`missing INDEX: ${indexPath}`] };
   const rows = parseIndexRows(readFileSync(indexPath, "utf8"));
   for (const row of rows) {
@@ -101,7 +128,7 @@ export function checkStatusSync(repoRoot = REPO_ROOT) {
       violations.push(`${row.ln}: INDEX impl-state '${row.impl}' is not in the LOCKED enum`);
     }
     const docName = NO_OWN_DOC.get(row.ln);
-    const docPath = docName ? join(repoRoot, mvpHard, docName) : resolveLoopDoc(repoRoot, row.decade);
+    const docPath = docName ? join(mvpHard, docName) : resolveLoopDoc(repoRoot, row.decade);
     if (!docPath || !existsSync(docPath)) {
       violations.push(`${row.ln} (decade ${row.decade}): no single loop doc resolved (add to NO_OWN_DOC or create the decade doc)`);
       continue;
@@ -120,7 +147,7 @@ export function checkStatusSync(repoRoot = REPO_ROOT) {
   return { ok: violations.length === 0, violations };
 }
 
-/** NARROW false-enforcement patterns. A real, hook-backed claim opts out via gate-ok. */
+/** NARROW false-enforcement patterns. cursorclaw registers no hook, so each one is false here. */
 export const FORBIDDEN_PATTERNS = [
   /\bhook\s+(?:(?:automatically|auto-)\s+)?(?:loads|reads|injects)\s+the\b/i,
   /\bautomatically\s+(?:loads|reads|injects)\s+the\s+\S+\s+skill\b/i,
@@ -148,7 +175,8 @@ function isExemptClaimLine(line) {
 function walkSkillMds(dir, out, inReferences = false) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
-    if (e.isDirectory()) {
+    // The skill folders are symlinks to plugins/shared/skills, so follow them.
+    if (statSync(p).isDirectory()) {
       walkSkillMds(p, out, inReferences || e.name === "references");
     } else if (e.name === "SKILL.md" || (inReferences && e.name.endsWith(".md"))) {
       out.push(p);
@@ -246,7 +274,7 @@ function walkPlanMds(dir, out) {
 
 export function checkVerifierClaims(repoRoot = REPO_ROOT) {
   const warnings = [];
-  const planDir = join(repoRoot, "devlog", "_plan");
+  const planDir = join(resolveDevlogRoot(repoRoot), "_plan");
   // `devlog/_fin/` is finished work and is deliberately out of scope.
   if (!existsSync(planDir)) return { ok: true, warnings };
   const files = [];
@@ -278,49 +306,9 @@ export function checkVerifierClaims(repoRoot = REPO_ROOT) {
   return { ok: true, warnings };
 }
 
-export function checkCounts(repoRoot = REPO_ROOT) {
-  const violations = [];
-  const manifestPath = join(repoRoot, "plugins", "cursorclaw", ".cursor-plugin", "plugin.json");
-  const hooksConfigPath = join(repoRoot, "plugins", "cursorclaw", "hooks", "hooks.json");
-  if (!existsSync(manifestPath)) return { ok: false, violations: [`missing manifest: ${manifestPath}`] };
-  if (!existsSync(hooksConfigPath)) {
-    return { ok: false, violations: [`missing Cursor hooks config: ${hooksConfigPath}`] };
-  }
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  const hooksConfig = JSON.parse(readFileSync(hooksConfigPath, "utf8"));
-  const requiredEvents = [
-    "sessionStart",
-    "beforeSubmitPrompt",
-    "preToolUse",
-    "postToolUse",
-    "preCompact",
-    "stop",
-    "subagentStop",
-  ];
-  const declaredPath = typeof manifest.hooks === "string" ? manifest.hooks : null;
-  if (!declaredPath || !declaredPath.includes("hooks.json")) {
-    violations.push(`plugin.json hooks must point at hooks/hooks.json (got ${JSON.stringify(manifest.hooks)})`);
-  }
-  const events = hooksConfig.hooks && typeof hooksConfig.hooks === "object" ? Object.keys(hooksConfig.hooks) : [];
-  for (const ev of requiredEvents) {
-    if (!events.includes(ev)) violations.push(`hooks/hooks.json missing required Cursor event: ${ev}`);
-  }
-  // Codex-era provenance retained under hooks/codex-legacy/*.json — must stay present.
-  const legacyDir = join(repoRoot, "plugins", "cursorclaw", "hooks", "codex-legacy");
-  const legacyCount = existsSync(legacyDir)
-    ? readdirSync(legacyDir).filter((f) => f.endsWith(".json")).length
-    : 0;
-  if (legacyCount < 1) {
-    violations.push("hooks/codex-legacy/ has no Codex provenance JSON files");
-  }
-  return { ok: violations.length === 0, violations };
-}
-
 /**
- * Inventory drift, delegated to inventory.mjs. checkCounts above compares hook
- * CARDINALITY, which an equal-count manifest substitution passes; this compares the
- * manifest/filesystem/catalog SETS and the published counts. Kept as a separate check
- * so its violations are attributable.
+ * Inventory drift, delegated to inventory.mjs: the manifest/filesystem/catalog SETS, the
+ * published counts and the absence of lifecycle hooks.
  */
 export function checkInventory(repoRoot = REPO_ROOT) {
   const violations = [];
@@ -334,12 +322,33 @@ export function checkInventory(repoRoot = REPO_ROOT) {
   return { ok: violations.length === 0, violations };
 }
 
+/** Prompt layering gate (structure/70_prompt_architecture.md), prefixed for the gate report. */
+export function checkPromptArchitecture(repoRoot = REPO_ROOT) {
+  try {
+    const result = promptArchitectureCheck({ pluginRoot: join(repoRoot, "plugins", "cursorclaw") });
+    return { ok: result.ok, violations: result.violations.map((v) => "prompt-architecture: " + v) };
+  } catch (err) {
+    return { ok: false, violations: ["prompt-architecture check failed: " + (err?.message ?? String(err))] };
+  }
+}
+
+/** Names, links and host map of the skill tree that every host shares. */
+export function checkSkillHosts(repoRoot = REPO_ROOT) {
+  try {
+    const violations = [...checkSkillNames(repoRoot).violations, ...checkSkillText(repoRoot).violations];
+    return { ok: violations.length === 0, violations: violations.map((v) => "skill hosts: " + v) };
+  } catch (err) {
+    return { ok: false, violations: ["skill hosts check failed: " + (err?.message ?? String(err))] };
+  }
+}
+
 export function runGate(repoRoot = REPO_ROOT) {
   const checks = {
     statusSync: checkStatusSync(repoRoot),
     forbiddenClaims: checkForbiddenClaims(repoRoot),
-    counts: checkCounts(repoRoot),
     inventory: checkInventory(repoRoot),
+    promptArchitecture: checkPromptArchitecture(repoRoot),
+    skillHosts: checkSkillHosts(repoRoot),
     // WP1/100: report-only. Its findings go to `warnings`, never `violations`, so a dead
     // verifier claim is surfaced without walling off work (see checkVerifierClaims).
     verifierClaims: checkVerifierClaims(repoRoot),
@@ -347,8 +356,9 @@ export function runGate(repoRoot = REPO_ROOT) {
   const violations = [
     ...checks.statusSync.violations,
     ...checks.forbiddenClaims.violations,
-    ...checks.counts.violations,
     ...checks.inventory.violations,
+    ...checks.promptArchitecture.violations,
+    ...checks.skillHosts.violations,
   ];
   const warnings = [...checks.verifierClaims.warnings];
   return { ok: violations.length === 0, checks, violations, warnings };
@@ -364,7 +374,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     for (const w of result.warnings) console.error(`  - ${w}`);
   };
   if (result.ok) {
-    console.log("[cursorclaw gate] OK — no status drift, false-enforcement prose, count mismatch, or inventory drift.");
+    console.log("[cursorclaw gate] OK — no status drift, false-enforcement prose or inventory drift.");
     printWarnings();
     process.exit(0);
   }
