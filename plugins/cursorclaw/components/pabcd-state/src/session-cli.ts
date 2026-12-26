@@ -2,7 +2,7 @@ import { join } from "node:path";
 import { wantsHelp } from "./argv-check.ts";
 import { bindSessionSource, resolveSessionSource } from "./session-source.ts";
 import { captureSessionSourceIdentity } from "./session-source-identity.ts";
-import { resolveNativeSession } from "./session-binding.ts";
+import { hostSessions, resolveNativeSession, severalSessions } from "./session-binding.ts";
 import { bindNativeSession, inspectState, type BoundSession } from "./session-resolve.ts";
 import { SESSIONS_SUBDIR, STATE_DIR } from "./state.ts";
 
@@ -31,6 +31,11 @@ export function runSessionCli(argv: string[], cwd: string, env: NodeJS.ProcessEn
     : flags.length === 0 || (flags.length === 1 && flags[0] === "--json");
   if (!["current", "bind", "source"].includes(command) || !validFlags) {
     return fail(USAGE);
+  }
+  const hosts = hostSessions(env);
+  if (hosts.length > 1) {
+    return fail(severalSessions(hosts, "crc session takes no --session. Unset the variables of the other agents for this command, "
+      + "for example env -u " + hosts[0].variable + " crc session " + command + (sourceCommand ? " <absolute-worktree>" : "") + "."));
   }
   // bind and source create a missing state; current writes nothing.
   const identity = command === "current" ? currentSession(cwd, env) : bindNativeSession(cwd, env);

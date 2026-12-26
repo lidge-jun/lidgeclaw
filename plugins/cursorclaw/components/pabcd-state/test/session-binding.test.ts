@@ -199,6 +199,14 @@ test("two host ids are refused instead of guessed", t => {
   const result = runSessionCli(["bind", "--json"], f.cwd, env);
   assert.equal(result.code, 1);
   assert.match(JSON.parse(result.output).error, /Several host session ids/);
+  // The advice has to work here: crc session refuses --session.
+  for (const args of [["current"], ["bind"], ["source", f.cwd]]) {
+    const { output } = runSessionCli(args, f.cwd, env);
+    assert.doesNotMatch(output, /Pass --session/);
+    assert.match(output, new RegExp("env -u CLAUDE_CODE_SESSION_ID crc session " + args[0]));
+  }
+  const { CLAUDE_CODE_SESSION_ID: _, ...followed } = env;
+  assert.equal(runSessionCli(["current"], f.cwd, followed).code, 0);
   assert.equal(existsSync(join(f.cwd, ".codexclaw")), false);
 });
 

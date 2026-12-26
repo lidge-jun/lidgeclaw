@@ -74,3 +74,41 @@ test("a symlinked hooks file stays a symlink", { skip: process.platform === "win
   assert.equal(lstatSync(f.file).isSymbolicLink(), true);
   assert.deepEqual(JSON.parse(readFileSync(real, "utf8")), { hooks: {} });
 });
+
+test("a command that also runs something else is left alone and reported", (t) => {
+  const path = "/Users/x/.cursor/plugins/local/cursorclaw/scripts/cursor-bridge.mjs";
+  const mixed = [
+    "/opt/mine/notify.sh && " + BRIDGE + "stop",
+    BRIDGE + "stop; echo done",
+    BRIDGE + "stop > /tmp/log",
+    "/opt/mine/wrap.sh node " + path + " stop",
+    "node /opt/mine/wrap.mjs " + path + " stop",
+    "bash -c \"" + BRIDGE + "stop\"",
+    BRIDGE + "stop $(date)",
+  ];
+  const f = fixture(t, { hooks: { stop: [...mixed, BRIDGE + "stop"].map((command) => ({ command })) } });
+  const run = f.run();
+  assert.equal(run.status, 0);
+  assert.match(run.stdout, /removed 1 /);
+  assert.deepEqual(f.json().hooks.stop.map((entry) => entry.command), mixed);
+  for (const command of mixed) assert.ok(run.stderr.includes("by hand: " + command + "\n"), command);
+  const bytes = readFileSync(f.file, "utf8");
+  const check = f.run("--check");
+  assert.equal(check.status, 3);
+  assert.match(check.stdout, /7 to edit by hand/);
+  assert.equal(f.run().status, 0);
+  assert.equal(readFileSync(f.file, "utf8"), bytes);
+});
+
+test("our own command goes in every form it was written in", (t) => {
+  const commands = [
+    "node /Users/first last/.cursor/plugins/local/cursorclaw/scripts/cursor-bridge.mjs session-start",
+    "/opt/homebrew/bin/node '/Users/x/.cursor/plugins/local/cursorclaw/scripts/cursor-bridge.mjs' stop",
+    "bash \"$HOME/.cursor/plugins/local/cursorclaw/scripts/session-start.sh\"",
+    "~/.cursor/plugins/local/cursorclaw/scripts/passthrough-allow.sh",
+    "node C:\\Users\\x\\.cursor\\plugins\\local\\cursorclaw\\scripts\\cursor-bridge.mjs preToolUse",
+  ];
+  const f = fixture(t, { hooks: { stop: commands.map((command) => ({ command })) } });
+  assert.match(f.run().stdout, /removed 5 /);
+  assert.deepEqual(f.json(), { hooks: {} });
+});

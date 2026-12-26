@@ -44,6 +44,11 @@ export function hostSessions(env: NodeJS.ProcessEnv = process.env): HostSession[
   });
 }
 
+/** The refusal for a nested agent. The advice depends on whether the command takes --session. */
+export function severalSessions(present: HostSession[], advice: string): string {
+  return "Several host session ids are set (" + present.map((h) => h.variable + "=" + h.id).join(", ") + "). " + advice + " Nothing was written.";
+}
+
 /** True when a printed command needs no --session because exactly one host names the session. */
 export function hostSuppliesSession(env: NodeJS.ProcessEnv = process.env): boolean {
   return hostSessions(env).length === 1;
@@ -88,8 +93,7 @@ export function resolveNativeThread(
   }
   const chosen = present.length === 1 ? present : present.filter((host) => host.id === at.explicit);
   if (chosen.length !== 1) {
-    return { ok: false, error: "Several host session ids are set (" + present.map((h) => h.variable + "=" + h.id).join(", ")
-      + "). Pass --session with the id of the agent that runs this command. Nothing was written." };
+    return { ok: false, error: severalSessions(present, "Pass --session with the id of the agent that runs this command.") };
   }
   const { variable, id } = chosen[0];
   if (variable === "CODEX_THREAD_ID") return resolveCodexThread(env, id);
