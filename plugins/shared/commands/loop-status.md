@@ -1,9 +1,9 @@
 ---
-name: status
+name: loop-status
 description: Show the position of the current loop
 ---
 
-# status
+# loop-status
 
 ```bash
 crc loop status

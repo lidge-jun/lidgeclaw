@@ -11,7 +11,7 @@ code. ZCode was not checked, so use its tool with the same purpose.
 | In the text | Claude Code | Cursor |
 |---|---|---|
 | `cxc-loop`, `$cxc-loop` and other `cxc-*` skills | Skill tool, or `/claudeclaw:loop`. `/claudeclaw:cxc-loop` works too. The folder name is the listed name | `/loop`, by folder name |
-| `crc` | On the Bash PATH while the plugin is enabled | Installed by `scripts/global-install.sh` |
+| `crc` | At the end of the Bash PATH while the plugin is enabled, after `~/.local/bin` | Installed by `scripts/global-install.sh` |
 | Session id | `CLAUDE_CODE_SESSION_ID`, read by `crc` | `CURSOR_CONVERSATION_ID`, read by `crc` |
 
 Claude Code also ships its own `/loop`. That one repeats a prompt on a timer and knows nothing about PABCD.

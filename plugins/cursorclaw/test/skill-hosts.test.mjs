@@ -5,7 +5,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkSkillNames, checkSkillText, NAMES_FILE } from "../scripts/skill-hosts.mjs";
+import { checkCommandNames, checkSkillNames, checkSkillText, NAMES_FILE } from "../scripts/skill-hosts.mjs";
 
 const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 
@@ -29,6 +29,7 @@ function miniature(t) {
 
 test("the shipped skills carry the upstream names, resolve their links and translate Codex tools", () => {
   assert.deepEqual(checkSkillNames(ROOT).violations, []);
+  assert.deepEqual(checkCommandNames(ROOT).violations, []);
   assert.deepEqual(checkSkillText(ROOT).violations, []);
 });
 
@@ -87,4 +88,22 @@ test("one version for the three plugins and their marketplaces", () => {
     return [read("plugins/" + plugin + "/." + host + "-plugin/plugin.json").version, read("." + host + "-plugin/marketplace.json").plugins[0].version];
   });
   assert.deepEqual([...new Set([...versions, read("package.json").version])], [versions[0]]);
+});
+
+test("a command with the folder or the name of a skill is reported, also through links", (t) => {
+  const f = miniature(t);
+  const shared = join(f.root, "plugins", "shared", "commands");
+  mkdirSync(shared);
+  symlinkSync("../shared/commands", join(f.root, "plugins", "claudeclaw", "commands"), "dir");
+  mkdirSync(join(f.root, "plugins", "zclaw", "commands"));
+  writeFileSync(join(shared, "map.md"), "---\nname: map\n---\n");
+  assert.deepEqual(checkCommandNames(f.root).violations, []);
+  writeFileSync(join(shared, "loop.md"), "Text\n");
+  writeFileSync(join(shared, "other.md"), "---\nname: cxc-dev\n---\n");
+  symlinkSync("../../shared/commands/loop.md", join(f.root, "plugins", "zclaw", "commands", "loop.md"));
+  assert.deepEqual(checkCommandNames(f.root).violations, [
+    "plugins/zclaw/commands/loop.md has the name of the skill cxc-loop (skills/loop)",
+    "plugins/claudeclaw/commands/loop.md has the name of the skill cxc-loop (skills/loop)",
+    "plugins/claudeclaw/commands/other.md has the name of the skill cxc-dev (skills/dev)",
+  ]);
 });

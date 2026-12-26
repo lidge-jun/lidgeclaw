@@ -20,7 +20,8 @@ Do not copy the skills into `~/.claude/skills/`.
 
 - Skills: `/claudeclaw:loop`, `/claudeclaw:pabcd`, `/claudeclaw:dev` and the others. Claude Code lists the folder name. The
   codexclaw name works too, for example `/claudeclaw:cxc-loop`.
-- CLI: `crc loop status`, `crc loop finish`, `crc orchestrate`. The plugin puts `crc` on the PATH of the Bash tool.
+- CLI: `crc loop status`, `crc loop finish`, `crc orchestrate`. The plugin adds `crc` at the end of the PATH of the Bash tool, so the one
+  the installer writes to `~/.local/bin` runs first when that folder is on your PATH.
 - Agents: `claudeclaw:explorer`, `claudeclaw:reviewer`, `claudeclaw:executor`, `claudeclaw:architect`.
 
 ## Session

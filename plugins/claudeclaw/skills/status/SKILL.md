@@ -12,8 +12,8 @@ Implemented:
 
 - Shared skills with the codexclaw names. Claude Code lists them by folder, for example `/claudeclaw:loop`. `/claudeclaw:cxc-loop` works too
 - Agents `claudeclaw:explorer`, `claudeclaw:reviewer`, `claudeclaw:executor` and `claudeclaw:architect`
-- Commands `doctor`, `install-dev`, `interview`, `map`, `orchestrate` and `status`
-- `crc` on the Bash PATH while the plugin is enabled. It takes the session from `CLAUDE_CODE_SESSION_ID`
+- Commands `doctor`, `install-dev`, `loop-status` and `map`
+- `crc` at the end of the Bash PATH while the plugin is enabled. A `crc` in `~/.local/bin` comes first. It takes the session from `CLAUDE_CODE_SESSION_ID`
 - Project state under `.codexclaw/`
 
 Not in this plugin:

@@ -23,7 +23,7 @@ import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { join, dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { check as inventoryCheck } from "./inventory.mjs";
-import { checkSkillNames, checkSkillText } from "./skill-hosts.mjs";
+import { checkCommandNames, checkSkillNames, checkSkillText } from "./skill-hosts.mjs";
 import { checkPromptArchitecture as promptArchitectureCheck } from "./check-prompt-architecture.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -335,7 +335,7 @@ export function checkPromptArchitecture(repoRoot = REPO_ROOT) {
 /** Names, links and host map of the skill tree that every host shares. */
 export function checkSkillHosts(repoRoot = REPO_ROOT) {
   try {
-    const violations = [...checkSkillNames(repoRoot).violations, ...checkSkillText(repoRoot).violations];
+    const violations = [...checkSkillNames(repoRoot).violations, ...checkCommandNames(repoRoot).violations, ...checkSkillText(repoRoot).violations];
     return { ok: violations.length === 0, violations: violations.map((v) => "skill hosts: " + v) };
   } catch (err) {
     return { ok: false, violations: ["skill hosts check failed: " + (err?.message ?? String(err))] };

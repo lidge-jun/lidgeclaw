@@ -4,6 +4,8 @@
  *
  *  - Names: a skill with a codexclaw twin carries exactly the upstream frontmatter name, because
  *    skill menus merge by that name. Folders keep the short name, as upstream does.
+ *  - Commands: no command has the folder or the name of a skill in the same plugin. Claude Code lists
+ *    both as /plugin:name, keeps the command and answers "Unknown skill" for the skill.
  *  - Links: a relative Markdown link points at a file in this repository.
  *  - Host map: a file that names a Codex-only tool links the page that translates it.
  *
@@ -12,7 +14,7 @@
  *                                                              [skills dir], to refresh the pinned list
  */
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -62,9 +64,28 @@ export function checkSkillNames(repoRoot = REPO_ROOT) {
   return { ok: violations.length === 0, violations };
 }
 
-function markdownFiles(dir) {
+/** Commands that share a name with a skill of the same plugin. */
+export function checkCommandNames(repoRoot = REPO_ROOT) {
+  const violations = [];
+  for (const plugin of HOST_PLUGINS) {
+    const commands = join(repoRoot, "plugins", plugin, "commands");
+    if (!existsSync(commands)) continue;
+    const skills = Object.entries(skillNames(join(repoRoot, "plugins", plugin, "skills")));
+    for (const file of markdownFiles(realpathSync(commands), true)) {
+      const names = new Set([basename(file, ".md"), frontmatterName(readFileSync(file, "utf8"))]);
+      for (const [folder, name] of skills) {
+        if (names.has(folder) || names.has(name)) {
+          violations.push("plugins/" + plugin + "/commands/" + basename(file) + " has the name of the skill " + name + " (skills/" + folder + ")");
+        }
+      }
+    }
+  }
+  return { ok: violations.length === 0, violations };
+}
+
+function markdownFiles(dir, links = false) {
   return readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
+    .filter((entry) => (entry.isFile() || (links && entry.isSymbolicLink())) && entry.name.endsWith(".md"))
     .map((entry) => join(entry.parentPath, entry.name))
     .sort();
 }
@@ -100,7 +121,7 @@ if (process.argv[1] && realpathSync(resolve(process.argv[1])) === fileURLToPath(
     console.log(JSON.stringify(skillNames(dir), null, 2));
     process.exit(0);
   }
-  const violations = [...checkSkillNames().violations, ...checkSkillText().violations];
+  const violations = [...checkSkillNames().violations, ...checkCommandNames().violations, ...checkSkillText().violations];
   for (const violation of violations) console.error("  - " + violation);
   console.log(violations.length === 0 ? "[skill hosts] OK" : "[skill hosts] FAIL: " + violations.length);
   process.exit(violations.length === 0 ? 0 : 1);

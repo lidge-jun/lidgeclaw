@@ -4,14 +4,15 @@
  * `claude plugin validate --strict` fails because the checker does not follow
  * symlinks; a live session does. Marketplace --strict is required.
  *
- * Also checks what the validator cannot: skill names equal the pinned upstream names, agents and
- * commands are linked as folders (Claude Code skips symlinked files), and no hook is registered.
+ * Also checks what the validator cannot: skill names equal the pinned upstream names, no command
+ * has the name of a skill, agents and commands are linked as folders (Claude Code skips symlinked
+ * files), and no hook is registered.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkSkillNames, checkSkillText, frontmatterName } from "../plugins/cursorclaw/scripts/skill-hosts.mjs";
+import { checkCommandNames, checkSkillNames, checkSkillText, frontmatterName } from "../plugins/cursorclaw/scripts/skill-hosts.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PLUGIN = join(ROOT, "plugins", "claudeclaw");
@@ -38,7 +39,7 @@ if (market.status !== 0) {
   process.exit(1);
 }
 
-const problems = [...checkSkillNames(ROOT).violations, ...checkSkillText(ROOT).violations];
+const problems = [...checkSkillNames(ROOT).violations, ...checkCommandNames(ROOT).violations, ...checkSkillText(ROOT).violations];
 const status = frontmatterName(readFileSync(join(PLUGIN, "skills", "status", "SKILL.md"), "utf8"));
 if (status !== "status") problems.push("skills/status has name " + status + ", expected status");
 for (const folder of ["agents", "commands"]) {
@@ -51,4 +52,4 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
-console.log("claudeclaw check OK (plugin validate; marketplace --strict; skill names equal upstream; no hooks)");
+console.log("claudeclaw check OK (plugin validate; marketplace --strict; skill names equal upstream; no command has the name of a skill; no hooks)");
