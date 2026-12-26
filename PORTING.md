@@ -54,6 +54,7 @@ Do not copy plugin skills into `~/.cursor/skills`, `~/.zcode/skills` or `~/.clau
 
 - With no id the command refuses or asks for `--session`. `cli` is the key for plain terminals.
 - With several ids, which happens when one agent starts another, the command asks for `--session` and accepts only one of them.
+  `crc session` has no such flag. Unset the other variables for that call.
 - Claude Code and Cursor report no session directory, so the top of the Git checkout is used.
 - Codex subagents and archived threads are refused. A Claude Code subagent has the id of its parent and cannot be refused.
 
@@ -87,6 +88,12 @@ These ran in hooks on Claude Code and Cursor. ZCode had only a start banner.
 
 Codex-only guards had no effect on these hosts before either, for example the goal budget and goal completion guards.
 
+## Several sessions in one checkout
+
+`crc reset` is not limited to the session that runs it. Without a flag, or with `--state`, it deletes the phase files of every
+session in the checkout and the shared `ledger.jsonl`. `--all` deletes the whole `.codexclaw/` folder. There is no question and no
+backup, so run it only when no other session works there. To end one loop, use `crc orchestrate reset` in its own session.
+
 ## Installing
 
 ```bash
@@ -96,7 +103,10 @@ Codex-only guards had no effect on these hosts before either, for example the go
 ```
 
 Every target builds the components and writes `crc` to `~/.local/bin`. The Cursor target removes the hook entries of older
-installs from `~/.cursor/hooks.json` and leaves every other entry alone. Start a new agent session afterwards.
+installs from `~/.cursor/hooks.json` and leaves every other entry alone. A command that runs our old script together with something
+else is also left alone and printed, so that you can edit it. Start a new agent session afterwards.
+
+`dist/` is not in git. After an update of the checkout, `crc` refuses the old build and names the installer.
 
 `claude plugin validate plugins/claudeclaw` warns about links. `scripts/check-claudeclaw.mjs` is the check to use.
 

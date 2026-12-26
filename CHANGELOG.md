@@ -27,6 +27,8 @@ Follows codexclaw v0.3.0 (`6e9a8187`). claudeclaw, cursorclaw and zclaw all move
   replacement.
 - **Skill names are the codexclaw names again** (`cxc-loop` instead of `loop`). Folders are unchanged. Claude Code still lists
   `/claudeclaw:loop` and also accepts `/claudeclaw:cxc-loop`.
+- **The commands `interview` and `orchestrate` are gone, and `status` is now `loop-status`.** They had the names of skills. In Claude
+  Code such a command makes the skill unavailable to the agent.
 - **`CURSORCLAW_SESSION_ID` is no longer read.** Only the removed hook set it.
 - Removed commands: `crc hooks`, `crc config interview`, `crc memory allow-write`, `crc evidence`, `crc review-round` and
   `crc bg on|off|status|removal`.
@@ -35,14 +37,16 @@ Follows codexclaw v0.3.0 (`6e9a8187`). claudeclaw, cursorclaw and zclaw all move
 
 - `crc loop status` and `crc loop finish`.
 - Session identity in Claude Code from `CLAUDE_CODE_SESSION_ID`. Several host ids at once are refused until `--session` names one.
-- claudeclaw ships `crc` on the PATH of the Bash tool.
+- claudeclaw adds `crc` at the end of the PATH of the Bash tool. The one in `~/.local/bin` runs first.
+- `crc` refuses a build that is older than the sources and names the installer.
 - `skills/dev/references/host-map.md` translates Codex tools for Claude Code and Cursor.
 - `dev-design`, which replaces `dev-frontend` and `dev-uiux-design`. Both remain as redirects.
 - The research gate, the lane checks, and the reworked `dev-visualizer`, `search` and `recall` references of codexclaw 0.2.26 to 0.3.0.
-- Gate checks for skill names, links and the host map.
+- Gate checks for skill names, commands with the name of a skill, links and the host map.
 
 ### Fixed
 
+- The build and the check scripts run from a symlinked checkout. Before, they exited 0 without doing anything.
 - Skill scripts such as the design lints and the PDF export run when a host reaches them through its symlinked skill folder. Before,
   they exited 0 without doing anything.
 - claudeclaw agents and the `doctor`, `map` and `install-dev` commands load. Claude Code skipped them, because they were linked files.

@@ -27,8 +27,16 @@ a second run changed nothing. The real home folder was not touched.
 
 ## Plugin in Claude Code
 
-Installed through a local marketplace: 30 shared skills plus status, 4 agents and all commands load, `which crc` finds the plugin's
-own file, and `crc loop status` reports the session id of the session.
+Loaded in a live session: 30 shared skills plus status, 4 agents and 4 commands. `crc loop status` reports the session id of the session.
+
+Claude Code adds the plugin's bin/ at the end of the PATH. `which crc` finds the plugin's own file only when no other `crc` is on
+the PATH, as in the first probe. With the file the installer writes to ~/.local/bin on the PATH, that one runs. Both check the build.
+
+## Commands and skills with one name
+
+The first version had the commands interview, orchestrate and status next to skills of that name. In a live session the Skill tool
+answered "Unknown skill" for claudeclaw:cxc-interview and claudeclaw:cxc-orchestrate, and /claudeclaw:status ran the command. After the
+commands were removed or renamed, both skills load and /claudeclaw:status shows the capability list.
 
 ## Known failures after the sync
 
