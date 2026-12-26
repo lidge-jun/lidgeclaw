@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -98,7 +98,8 @@ export function runOracle(options, { removeTree = rmSync } = {}) {
   return outcome;
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
+// Hosts reach this file through a symlinked skill folder, so compare real paths.
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   let outcome;
   try { outcome = runOracle(parseArgs(process.argv.slice(2))); }
   catch (error) { outcome = { code: 2, error: error instanceof Error ? error.message : String(error) }; }

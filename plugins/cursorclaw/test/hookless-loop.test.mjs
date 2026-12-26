@@ -112,7 +112,7 @@ test("the quickstart works as written in a plain terminal", (t) => {
 test("every page that explains a plain terminal names the session that works there", () => {
   const pages = ["README.md", "README.ko.md", "README.zh.md", "docs-site/src/content/docs/getting-started/quickstart.md",
     "docs-site/src/content/docs/guides/pabcd.md", "docs-site/src/content/docs/index.mdx", "docs-site/src/content/docs/reference/commands.md",
-    "bin/codexclaw.mjs", "plugins/cursorclaw/bin/cursorclaw.mjs"];
+    "bin/cursorclaw.mjs", "plugins/cursorclaw/bin/cursorclaw.mjs"];
   const stale = /(plain\s+terminal|일반 터미널|普通终端)[^.。]*--session <id>/;
   assert.deepEqual(pages.filter((page) => {
     const text = readFileSync(new URL("../../../" + page, import.meta.url), "utf8");

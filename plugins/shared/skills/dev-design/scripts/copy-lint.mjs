@@ -11,9 +11,9 @@
 // abstract category lines ("새로운 기준") are never FAIL; they WARN only over budget.
 // Exit: 0 clean, 1 any FAIL, 2 WARN only, 3 could not run.
 
-import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync, statSync, existsSync } from "node:fs";
 import { join, extname, relative } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { lineAt, emit } from "./lint-core.mjs";
 
 const EXT = new Set([".html", ".htm", ".md", ".txt", ".mdx"]);
@@ -142,4 +142,5 @@ function main() {
   process.exit(emit(findings, { json, label: "copy-lint" }));
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || "").href) main();
+// Hosts reach this file through a symlinked skill folder, so compare real paths.
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();

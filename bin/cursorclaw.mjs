@@ -301,7 +301,7 @@ const TOP_LEVEL_HELP = [
   "  gui                            launch the web dashboard",
   "",
   "Agent notes:",
-  "  Inside Codex omit --session; PABCD commands verify the session and create its state.",
+  "  Inside Claude Code, Cursor or Codex omit --session; PABCD commands take the session from the host.",
   "  In a plain terminal pass --session cli to a PABCD command.",
   "  Every --attest object names the edge it advances: {\"from\":\"<phase>\",\"to\":\"<phase>\",\"did\":\"...\"}",
   "  plus that edge's keys. Run crc orchestrate --help for the per-edge examples.",

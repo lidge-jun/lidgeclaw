@@ -1,10 +1,9 @@
 #!/usr/bin/env node
 /** Final-PDF receipt gate. Hashes bind versions, not truth; producers must be trusted.
  * Exit 0 PASS, 1 FAIL, 2 REVIEW, 3 BLOCKED. Never manufactures review evidence. */
-import {readFileSync} from 'node:fs';
-import {resolve} from 'node:path';
+import {existsSync,readFileSync,realpathSync} from 'node:fs';
 import {createHash} from 'node:crypto';
-import {pathToFileURL} from 'node:url';
+import { fileURLToPath } from 'node:url';
 export const REQUIRED=Object.freeze(['pdf-parse','text-integrity','font-and-glyphs','pagination','visual-pages','claim-evidence','editorial-review']);
 /** Assurance profiles. The seven-check receipt certifies a published artifact; reading
  * rendered pages costs real time and tokens, and a draft does not earn that cost. The
@@ -55,7 +54,8 @@ export function evaluateReport(input, {profile}={}) {
   const verdict=findings.some(f=>f.level==='FAIL')?'FAIL':findings.some(f=>f.level==='BLOCKED')?'BLOCKED':findings.some(f=>f.level==='REVIEW')?'REVIEW':'PASS';
   return {verdict,profile:selected,omitted,exitCode:{PASS:0,FAIL:1,REVIEW:2,BLOCKED:3}[verdict],findings};
 }
-if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).href) {
+// Hosts reach this file through a symlinked skill folder, so compare real paths.
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const args=process.argv.slice(2), flag=args.indexOf('--profile');
     let profile;

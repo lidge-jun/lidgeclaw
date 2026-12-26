@@ -29,7 +29,8 @@ const repoRoot = resolve(pluginRoot, "..", "..");
 function scratch() {
   const dir = mkdtempSync(join(tmpdir(), "cxc-inventory-"));
   const plugin = join(dir, "plugins", "cursorclaw");
-  cpSync(pluginRoot, plugin, { recursive: true });
+  // The skills are symlinks into plugins/shared; without dereference a fixture would write into them.
+  cpSync(pluginRoot, plugin, { recursive: true, dereference: true });
   for (const f of ["README.md", "README.ko.md", "README.zh.md", "package.json"]) {
     cpSync(join(repoRoot, f), join(dir, f));
   }

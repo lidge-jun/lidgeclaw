@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { isAbsolute, basename, dirname, join, relative, resolve, sep } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const VISUAL_SURFACES = new Set(["web", "gui"]);
@@ -421,7 +421,8 @@ export function validateEvidence(qaDir, { emitReceipt = false, now = () => new D
 // pathToFileURL rather than a "file://" + path concatenation: on Windows the real
 // URL is file:///D:/..., so the naive form never matches and the CLI silently does
 // nothing when run directly.
-const isDirect = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
+// Hosts reach this file through a symlinked skill folder, so compare real paths.
+const isDirect = Boolean(process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url));
 if (isDirect) {
   const args = process.argv.slice(2);
   if (args[0] === "--bundle-digest") {

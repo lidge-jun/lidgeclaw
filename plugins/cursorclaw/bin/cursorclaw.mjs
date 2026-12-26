@@ -98,7 +98,7 @@ const HELP = [
   "",
   "Agent notes:",
   "  Every command takes --help or -h, prints its usage and changes nothing.",
-  "  Inside Codex omit --session; PABCD commands verify the session and create its state.",
+  "  Inside Claude Code, Cursor or Codex omit --session; PABCD commands take the session from the host.",
   "  In a plain terminal pass --session cli to a PABCD command.",
 ].join("\n");
 

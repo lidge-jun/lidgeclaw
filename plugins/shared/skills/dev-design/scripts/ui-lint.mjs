@@ -9,9 +9,9 @@
 // pass. Every finding id is a rule defined in ../references (see scripts/README.md).
 // Exit: 0 clean, 1 any FAIL, 2 WARN only, 3 could not run.
 
-import { readFileSync, readdirSync, statSync, existsSync } from "node:fs";
+import { readFileSync, readdirSync, realpathSync, statSync, existsSync } from "node:fs";
 import { join, extname, resolve, relative } from "node:path";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseCss, inlineStyleRules, colorIn, isChromatic, hue, lineAt, emit, parseColor, contrast, keyframesIn } from "./lint-core.mjs";
 
 const EXT = new Set([".html", ".htm", ".css", ".jsx", ".tsx", ".vue", ".svelte"]);
@@ -637,4 +637,5 @@ async function main() {
   process.exit(code);
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] || "").href) main();
+// Hosts reach this file through a symlinked skill folder, so compare real paths.
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();

@@ -13,7 +13,7 @@ import {
 } from "node:fs";
 import { basename, delimiter, dirname, extname, isAbsolute, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { evaluateReport } from "./quality-gate.mjs";
 
@@ -814,7 +814,8 @@ async function main() {
 }
 
 export { runTool };
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+// Hosts reach this file through a symlinked skill folder, so compare real paths.
+if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try { process.exitCode = await main(); }
   catch (error) { console.error(`export-paged-report: ${error.message}`); process.exitCode = 1; }
 }
