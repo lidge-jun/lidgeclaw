@@ -1,22 +1,10 @@
 # Python Backend
 
-Stack-specific rules for Python backend projects.
-Extends core rules with FastAPI/Django patterns, Pydantic validation, async patterns.
-
----
+Compare `python -VV` with CI. Run `python -m pytest -x` through the same environment as the service.
 
 ## Framework Selection
 
-| Framework | Best For                      | Async   |
-| --------- | ----------------------------- | ------- |
-| FastAPI   | APIs, performance, modern     | Native  |
-| Django    | Full-featured, admin, ORM     | Limited |
-| Flask     | Lightweight, microservices    | Via ext |
-| Litestar  | High performance, type-native | Native  |
-
-Default: **FastAPI** for APIs, **Django** for full-stack web apps.
-
----
+Keep the installed framework. For new work choose Django for integrated admin and ORM, FastAPI or Litestar for typed ASGI routes, Flask for a small WSGI app. Check every blocking dependency before choosing async handlers.
 
 ## Project Setup (FastAPI)
 
@@ -30,7 +18,7 @@ uv add --dev pytest httpx ruff mypy
 # pyproject.toml
 [tool.ruff]
 line-length = 88
-target-version = "py312"
+# Ruff reads requires-python from [project]; set target-version only without it
 
 [tool.mypy]
 strict = true
@@ -102,6 +90,8 @@ async def get_dashboard(user_id: str):
     )
     return {"profile": profile, "orders": orders, "notifications": notifications}
 
+# One SQLAlchemy AsyncSession cannot run concurrent queries; give each task its own session
+
 # ❌ BAD — blocking the event loop
 import time
 time.sleep(5)  # Use asyncio.sleep(5) instead
@@ -154,7 +144,7 @@ from httpx import AsyncClient
 async def test_create_user(client: AsyncClient):
     response = await client.post("/api/users", json={"email": "test@example.com", "name": "Test"})
     assert response.status_code == 201
-    assert response.json()["data"]["email"] == "test@example.com"
+    assert response.json()["email"] == "test@example.com"
 ```
 
 ---

@@ -10,6 +10,8 @@ import { reconstructPlanEntry, type PlanEntry } from "./plan-delta.ts";
 import { splitLines } from "./text-lines.ts";
 
 export type Phase = "IDLE" | "I" | "P" | "A" | "B" | "C" | "D";
+export type WorkClass = "C0" | "C1" | "C2" | "C3" | "C4" | "C5";
+export const WORK_CLASS_RE = /^C[0-5]$/;
 // Work phases run the IPABCD cycle; IDLE is the closed/rest state a cycle returns to.
 export const WORK_PHASES: readonly Phase[] = ["I", "P", "A", "B", "C", "D"];
 export const ALL_PHASES: readonly Phase[] = ["IDLE", ...WORK_PHASES];

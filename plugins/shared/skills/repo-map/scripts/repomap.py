@@ -3,8 +3,8 @@
 Standalone RepoMap Tool
 
 A command-line tool that generates a "map" of a software repository,
-highlighting important files and definitions based on their relevance.
-Uses Tree-sitter for parsing and PageRank for ranking importance.
+listing files and the definitions in them.
+Uses Tree-sitter for parsing. PageRank needs numpy and scipy, which requirements.txt leaves out.
 """
 
 import argparse
@@ -53,7 +53,7 @@ def tool_error(message):
 def main():
     """Main CLI entry point."""
     parser = argparse.ArgumentParser(
-        prog="crc map",
+        prog="cxc map",
         description="Generate a repository map showing important code structures.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
@@ -137,7 +137,7 @@ Examples:
     parser.add_argument(
         "--exclude-unranked",
         action="store_true",
-        help="Exclude files with Page Rank 0 from the map"
+        help="Exclude files with rank 0 from the map"
     )
     
     args = parser.parse_args()
@@ -148,7 +148,7 @@ Examples:
     except ImportError:
         reqs = Path(__file__).with_name("requirements.txt").resolve()
         print(
-            f"crc map: missing Python deps. Install: python3 -m pip install -r {reqs}",
+            f"cxc map: missing Python deps. Install: python3 -m pip install -r {reqs}",
             file=sys.stderr
         )
         sys.exit(3)
@@ -227,7 +227,7 @@ Examples:
             
             print(map_content)
         else:
-            print("crc map: no map generated (no parseable source files)", file=sys.stderr)
+            print("cxc map: no map generated (no parseable source files)", file=sys.stderr)
             sys.exit(2)
             
     except KeyboardInterrupt:

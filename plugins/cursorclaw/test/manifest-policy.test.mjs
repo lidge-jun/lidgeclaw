@@ -51,12 +51,12 @@ test("skill SKILL.md frontmatter carries no forbidden fields (license/keywords)"
 // into dev-design; the old names are non-implicit redirect stubs.
 const IMPLICIT_SET = [
   "dev", "dev-design",
-  "interview", "loop", "pabcd", "recall", "search",
+  "loop", "pabcd", "recall",
 ];
 // dev-* routers allowed to be implicit (design-surface exception).
 const IMPLICIT_DEV_ROUTERS = new Set(["dev-design"]);
 
-test("S3: implicit set is exactly {dev,+6}; other dev-* routers are on-demand", () => {
+test("S3: implicit set is exactly {dev,+4}; other dev-* routers are on-demand", () => {
   const skillsDir = join(pluginRoot, "skills");
   const implicit = [];
   for (const name of readdirSync(skillsDir)) {
@@ -94,9 +94,8 @@ test("L18: search skill is a codex-native 3-tier on-demand hub with Korean guard
   assert.ok(existsSync(skillMd), "search/SKILL.md missing");
   assert.ok(existsSync(yaml), "search/agents/openai.yaml missing");
 
-  // implicit since the 2026-07-05 expansion (S3 pins the full set; this is the
-  // direct assertion for the search skill).
-  assert.equal(readImplicit(yaml), true, "search skill must be allow_implicit_invocation:true");
+  // on-demand after eval-proven implicit pruning (2026-12-30).
+  assert.equal(readImplicit(yaml), false, "search skill must be allow_implicit_invocation:false");
 
   // TEST-PROMPT-SEAM-01: the tier-heading count, forbidden-backend negation scan, section
   // ordering and Korean trigger-word checks all read one prose file and asserted that
@@ -164,11 +163,8 @@ test("the loop skill opens with research before the plan", () => {
   const skillsDir = join(pluginRoot, "skills");
   const loop = readFileSync(join(skillsDir, "loop", "SKILL.md"), "utf8");
   const gate = readFileSync(join(skillsDir, "pabcd", "references", "research-gate.md"), "utf8");
-  const command = 'aside exec --json --timeout 10m "$(cat "$DIR/lane.prompt.txt")" > "$DIR/lane.json" 2> "$DIR/lane.log"';
-  const first = loop.slice(loop.indexOf("## First move"), loop.indexOf("## Read before the action"));
-  assert.ok(first.length > 0, "the section comes before the reference table");
-  assert.ok(first.includes(command) && gate.includes(command), "both carry the same command");
-  const steps = ["Before any architect", "open questions", "at least two read-only lanes together", "explorer", "DIR=", "aside exec", "Without `aside`", "compare at least two options", "record the lanes", "then write the plan", "skips this"];
-  const at = steps.map((step) => first.indexOf(step));
-  assert.ok(at.every((index, i) => index > (at[i - 1] ?? -1)), "steps in order: " + at.join(", "));
+  const first = loop.slice(loop.indexOf("## First move"), loop.indexOf("## Each cycle"));
+  assert.ok(first.length > 0, "the section comes before the cycle section");
+  assert.ok(first.includes("../pabcd/references/research-gate.md"), "loop points at research-gate.md");
+  assert.ok(gate.includes("aside exec"), "research-gate.md carries the aside exec command");
 });

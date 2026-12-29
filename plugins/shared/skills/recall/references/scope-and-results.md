@@ -3,7 +3,7 @@
 - Chat default `--source main` hides subagent transcripts. Delegated work:
   `--source all` or `--source subagent`.
 - This skill's CLI search is allowed in a read-only subagent. Do not ask the
-  parent or the user to recap a term until the ladder above has run.
+  parent or the user to recap a term until the searches in [cxc-recall](../SKILL.md#procedure) have run.
 
 Managed-worktree cwd (Codex app hash-named checkouts under `~/.codex/worktrees`):
 
@@ -12,9 +12,9 @@ Managed-worktree cwd (Codex app hash-named checkouts under `~/.codex/worktrees`)
   checkout of that repository. `--cwd-only` still hides other remotes. A
   directory with no origin falls back to the cwd prefix alone.
 
-## Native `memories.*` vs `crc`
+## Native `memories.*` vs `cxc`
 
-When Codex `[memories] dedicated_tools=true` (cursorclaw `crc enable` turns this
+When Codex `[memories] dedicated_tools=true` (codexclaw `crc enable` turns this
 on), `memories.search` / `memories.read` / `memories.list` search the memory
 store as dedicated tools (path-scoped, `match_mode` any | all_on_same_line |
 all_within_lines). They do not search session JSONL.
@@ -24,7 +24,7 @@ are not a substitute for `crc chat search --days 0`. `crc memory search` adds
 ko/en synonyms, Korean stems, cwd boost, kind priority, and chat fallback — use
 it when the native tool returns nothing or only the saturated `memory_summary.md`.
 
-Native injection limits (not a crc bug):
+Native injection limits (not a cxc bug):
 
 - The injected `memory_summary.md` is **not** filtered by the current cwd. Other
   projects' blocks ride along.

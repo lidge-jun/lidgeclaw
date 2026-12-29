@@ -43,9 +43,7 @@ FSM still closes via D or `reset`; the D summary states the real terminal state.
 The B/C inner loop is: implement → run verifier → read the failure delta → repair only
 the failing delta → re-verify.
 
-- **DEFAULT (LOOP-REPAIR-01):** 2 consecutive failed repairs of the same failure → stop
-  patching, enter root-cause mode (`dev-debugging`). 3 → escalate: replan (return to P)
-  or Interview return in HITL. "One more attempt" past these thresholds is the doom loop.
+- **DEFAULT (LOOP-REPAIR-01):** 2 consecutive failed repairs sharing an assumption → **attack the premise**: stop patching, state the shared premise explicitly, and run a falsifying probe (`dev-debugging`) before fix #3. 3 → escalate: replan (return to P) or Interview return in HITL. "One more attempt" past these thresholds is the doom loop.
 - **LOOP-DOOM-01 (HEURISTIC):** 3 attestation failures in the same PABCD-phase within
   one work-phase means no-progress. In HITL, return to Interview. In HOTL, do not
   fake Interview while a goal is active; either replan at P from the evidence already
@@ -57,11 +55,9 @@ the failing delta → re-verify.
   follow AUDIT-REAUDIT-SCOPE-01 ([phase-audit.md](phase-audit.md)). Mechanically patching
   each reviewer comment and throwing it back ("patch-to-reviewer") is a retry, not a
   loop — a re-dispatch without synthesis counts as a failed repair under LOOP-REPAIR-01.
-  E7 guidance (agent-followed, not hook-enforced). Lineage: jawcode devlog
-  `260615_pabcd_synthesis_review_loops`
-  (design-note lineage, not production-validated). Reviewer lifecycle across rounds is
-  owned by `structure/20_pabcd_dispatch_doctrine.md` §3 (DISPATCH-ACTOR-01 /
-  DISPATCH-RETIRE-01; repository-only provenance, not an installed prerequisite).
+  E7 guidance (agent-followed, not hook-enforced). The same reviewer
+  returns for each round (DISPATCH-ACTOR-01 in [phase-audit.md](phase-audit.md)). Replacing a failed one follows
+  [retirement](../../loop/references/waiting.md#retirement-and-handoff) (DISPATCH-RETIRE-01).
 
 ### §11.4 Loop archetype by problem type (DEFAULT, LOOP-ARCHETYPE-01)
 

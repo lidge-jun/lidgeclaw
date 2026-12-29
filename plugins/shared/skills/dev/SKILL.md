@@ -1,161 +1,123 @@
 ---
 name: cxc-dev
-description: "Use for coding, PR delivery, scaffolding and QA. Triggers: develop, fix, refactor, test, review, docs, browse, stacked PR, 개발, 수정, 검토, 스택 PR."
+description: "Use for coding, PR delivery, scaffolding and QA. Skip for questions that change nothing. Triggers: develop, fix, refactor, test, review, browse, stacked PR, 개발, 수정, 검토, 스택 PR."
 metadata:
-  last-verified: "2026-07-02"
-  short-description: "Universal dev discipline: work classifier, modular limits, verification gate, safety rules."
+  last-verified: "2026-12-30"
+  short-description: "Size the change, follow local patterns, prove the result, stay safe."
 ---
 
-# Dev
+# Development
 
 On Claude Code, Cursor or ZCode, translate tool names with the [Host map](references/host-map.md).
 
-User/host safety and tool contracts prevail. Diagnosis/review permits investigation only; changes stay in authorized scope. Prose is not runtime enforcement.
+Change code or docs with minimal process that proves the result. Skip questions needing no repo work. User/host rules win; review/diagnosis permits no edits.
 
-## §0.0 Work Classifier (C0-C5)
+## Procedure
 
-DEV-CLASS-01 (DEFAULT): classify before depth; reclassify growth. Decide discovery ownership before broad reads, even read-only.
+1. Classify work (§0.0); keep C0/C1 zero-ceremony, scale with risk.
+2. Read repo rules, touched code, callers, and tests; reuse helpers first.
+3. For C2+, load only the matching surface skill (§1) and needed reference row.
+4. Subtract before adding; migrate callers and drop legacy APIs in one wave; keep diffs focused.
+5. Prove at the lowest catching layer (§3), run `crc lint --files`, promote 2x mistakes via `$cxc-correct`.
+6. Report outcome first, fresh evidence second, `NOT RUN:` last.
+
+## §0.0 Work classes
+
+DEV-CLASS-01 (DEFAULT): pick the class first; raise it as work grows; take the higher between two.
 
 | Class | Signals | Process |
 |---|---|---|
-| C0 | Text only; zero behavior change | Direct edit + smallest proof |
-| C1 | One file, local behavior, no new abstraction | Fast path + focused check |
-| C2 | Conventional product slice | Compact plan, adjacent conventions, focused tests, micro-audit |
-| C3 | Module boundaries, shared types, broad behavior | PABCD depth by risk/persistence; subagent audit when warranted |
-| C4 | Auth, payments, deletion, migration, release, permissions, security | Full PABCD, gates, durable risk/evidence |
-| C5 | Ambiguity after one clarification round | Interview via `pabcd`; resolve/reclassify C0-C4 before build |
+| C0 | Text only, no behavior change | Edit, consistency check |
+| C1 | One file, local behavior, no new abstraction | Edit, focused check |
+| C2 | Feature slice (route, service, storage) | Short plan, focused tests |
+| C3 | Module boundaries, shared types, broad impact | [cxc-pabcd](../pabcd/SKILL.md) |
+| C4 | Auth, payments, deletion, migration, release, perms, security | Full cxc-pabcd + reviewer |
+| C5 | Ambiguous after one question round | [cxc-interview](../interview/SKILL.md), reclassify |
 
-Tie-break: higher class wins (DEFAULT); route→service→storage remains C2.
-DEV-ESCALATE-01 (STRICT): security, deletion/migration, destruction, public contracts, release, permissions, new dependencies/frameworks promote the affected part to C4. Split it out; promotion alone requires no question.
+DEV-ESCALATE-01 (STRICT): security, data deletion/migration, public contracts, releases, permissions, and new deps/frameworks make that part C4; split it out (class alone needs no user question).
 
-## §0.1 Patch Fast-Path (C0/C1)
+### §0.1 C0/C1 & §0.2 Autonomy
 
-C0/C1 skip convention/owner search and references unless explicitly routed; keep §3/4/5/static checks and visible conventions. Five lines is illustrative. Security/data-loss/new abstractions exclude this path; text-only edits do not escalate by location.
-C0 needs no numbered unit; C1 records change/reason/proof in existing units only. Never create units just for C0/C1; [unit residence](../pabcd/references/implementation-units.md) owns UNIT-RESIDENCE-01.
+C0/C1 skip surface skills, references, and plans unless named or touching security/data; keep §3 and §5. C1 never creates a plan unit.
 
-## §0.2 Rule Classes
+STRICT blocks; DEFAULT needs a deviation reason; HEURISTIC advises; ESCALATE stops and asks. Act autonomously on reversible local/branch choices (`never-block-on-the-human`); escalate only on irreversible boundaries (data loss, public contract breaks, push/merge/prod without grant). Repo conventions beat DEFAULT style; unlabelled rules are DEFAULT except safety, permissions, and proof (STRICT).
 
-Safety/correctness/permissions/truthful proof are mandatory. Size/naming/layout/style are DEFAULT/STYLE_SAMPLE despite old MUST/HIGH labels unless a cited project/user contract binds them. Requested workflows keep phase/evidence; other unclassified rules are DEFAULT.
+## §1 Surface skills
 
-- STRICT: violation blocks completion.
-- DEFAULT: follow unless a stated, documented reason warrants deviation.
-- HEURISTIC: judgment guide; deviation needs no rationale.
-- DEV-STYLE-SAMPLE-01 (STYLE_SAMPLE): illustration, never universal.
-- ESCALATE: stop and ask the user.
+DEV-ROUTE-01 (STRICT): C2 reads relevant sections; C3/C4 reads each affected router in full. Resolve links from its folder.
 
-## §0.4 Workflow Modes
-
-Mode: chat, PABCD, goal, scoped subagent, read-only (no writes), docs-only (consistency checks). Read `pabcd`/`cxc-loop` for mechanics; classify each work-phase. Docs-first: `cxc-loop` (LOOP-DOCS-FIRST-01).
-Production: deployed to real users beyond the author; excludes prototypes/spikes/internal demos.
-
-## Companion Skills
-
-DEV-ROUTE-01 (STRICT): before writing, read every matching surface router SKILL.md; C0/C1 exceptions apply.
-
-### Reading contract
-
-Read active SKILL.md fully; references only when applicable. Resolve a skill's relative links from that skill's directory, not the working directory. Truncation is incomplete even at exit 0: reread separately or in numbered contiguous, non-overlapping chunks through EOF; verify no gaps before acting.
-
-| Change surface | Primary router | Also load |
-|---------------|----------------|-----------|
-| Backend / API / server | `dev-backend` | `dev-security` for auth/input |
-| Frontend / UI / web / design direction | `dev-design` | its direction mode for vague briefs, UX-state meaning, IA, brand, concept gen |
-| App database / OLTP / transactional schema | `dev-backend` | `dev-security` for access; `dev-testing` for migrations |
-| Analytics / ETL / data quality / analytical backfills | `dev-data` | `dev-backend` for API integration |
-| Tests / QA | `dev-testing` | `dev-design` for browser QA |
-| Security / auth / secrets | `dev-security` | surface-specific router |
-| Architecture / modules / deps | `dev-architecture` | `dev-scaffolding` for new structure |
-| Debugging / crashes / perf / comprehending unknown systems | `dev-debugging` | surface-specific router; `references/logic-analysis.md` when no defect |
-| DevOps / deploy / infra | `dev-devops` | `dev-security` for credentials |
-| Native desktop: Tauri, AppKit/SwiftUI, WidgetKit, menu-bar/tray apps, embedded sidecars, signing/notarization, macOS approval prompts | `dev-devops` → `references/native-desktop-acceptance.md` and `references/macos-system-approvals.md` | `dev-testing` for suites and CI matrix; `cxc-qa` for gui/cli verdicts; `dev-design` for web-view UI; `dev-security` for entitlements and credentials; `dev-debugging` runtimes/swift.md |
-| Scaffolding / docs / setup | `dev-scaffolding` | `dev-architecture` for boundaries |
-| Code review | `dev-code-reviewer` | `dev-security` + `dev-testing` |
-| Diagrams / charts / visual documents / reports / PDF composition | `dev-visualizer` | Available document-format owner for PDF/DOCX/Slides mechanics; `dev-design` retain implementation/design ownership |
-
-### Subagent Skill Injection (DEV-SKILL-INJECT-01)
-
-Attach dev+surface skills explicitly; search tasks also attach search and its policy. Use resolvable links or supported mentions/v1 items; nothing infers omissions. Mappings: [ownership](references/skill-ownership.md); triggers: `agents/openai.yaml`.
-
-### Discovery delegation
-
-Before broad reads, bound the question; delegate to configured explorer if independent and main has separate work. State scopes; host/no-delegation limits win. Record unavailability; read narrowly.
-Local lookup must determine next steps or be inseparable; explain substantial reads. Read-only/counts/parallelism do not justify them. Revisit on new subsystems/rereads/truncation; reclassify growth.
-Use a [discovery packet](../pabcd/references/delegation.md#discovery-packet); check needed spans, reassign named gaps before expanding, no routine re-investigation. Discovery replaces neither implementation delegation nor independent review.
-Isolation: [dispatch surfaces](../pabcd/references/dispatch-surfaces.md); read-only leaves do not justify parallel writes. Authorized delegation needs no new approval.
-Model claims need runtime proof; cost compares main+child input/cache/output prices/tiers, not tokens.
-
-## Family Invariants
-
-- FAMILY-SLOP-01 (DEFAULT): no filler, performative narration, decorative rationale, placeholders, TODO-only output, fake fallbacks, speculative wrappers/defensive clutter without boundary reasons. Prose/page tells: `kwrite` and `dev-visualizer` REPORT-DESIGN-01.
-- FAMILY-READER-01 (DEFAULT): [reader documents](references/reader-documents.md) for human deliverables; link raw audit artifacts.
-- FAMILY-CITE-01 (STRICT): findings/plans/reviews/contradictions cite `path:line`; plans name paths/verifiers; proof includes command+output/artifact.
-- FAMILY-PROOF-01 (STRICT): completion follows §3; all routers inherit it.
+| Change | Read | Add |
+|---|---|---|
+| API, server, app DB | `dev-backend` | `dev-security`, `dev-testing` (migrations) |
+| UI, web, design, copy | `dev-design` | |
+| Pipelines, analytics, data | `dev-data` | |
+| Tests | `dev-testing` | |
+| Auth, secrets, untrusted input | `dev-security` | surface skill |
+| Layout, boundaries, deps | `dev-architecture` | |
+| Bug, crash, slow/unknown | `dev-debugging` | surface skill |
+| CI, deploy, containers, desktop | `dev-devops` | `dev-security` (credentials) |
+| Code review | `dev-code-reviewer` | |
+| Diagram, chart, report, PDF | `dev-visualizer` | |
+| Hand-test UI, CLI, API | `cxc-qa` | |
 
 ## 3. Verification Before Completion (STRICT)
 
-1. Identify the command proving the claim.
-2. Run it fresh, never cached.
-3. Read full output; check exit code and count failures.
-4. Confirm it supports the claim.
-5. Report the claim with evidence.
+Name the command, run fresh now (no cache), read full output, exit code, and failures; claim only what it shows.
 
-| Claim | Requires | Insufficient |
-|---|---|---|
-| Tests pass | Expected tests executed; fresh zero failures | Old/absent/skipped/cancelled tests, assumptions |
-| Build succeeds | Build exit 0 | Lint success |
-| Bug fixed | Original symptom resolved | Edit alone |
-| Feature complete | Every requirement checked | Tests alone |
-| Subagent completed | Actual changes in VCS diff | Child report alone |
-| Regression test works | Verified red→green | One passing run |
-
-DEV-VERIFY-FLOOR-01 (STRICT): floor, not cap:
-
-| Class | Floor |
+| Claim | Proof |
 |---|---|
-| C0/C1 | C0 text consistency; C1 focused check, or observed repro with stated limits when automation does not fit |
-| C2 | Integration/contract tests + build/typecheck + changed-UI smoke; CRUD negatives: `dev-testing` references/core/crud-test-matrix.md |
-| C3 | Affected suites + public-contract/doc consistency |
-| C4 | Full relevant gates + negatives + durable evidence |
+| Tests pass | Expected tests ran, 0 failures, no unreasoned skips |
+| Build works | Build exits 0 (lint != build) |
+| Fix / Regression | Symptom gone; regression fails before fix, passes after |
+| Done / Subagent | Requirements checked; diff read and decisive check rerun |
 
-Verify child success independently: diff and behavior.
+DEV-VERIFY-FLOOR-01 (STRICT): C0 consistency; C1 focused check/repro; C2 integration/contract + build/typecheck + UI; C3 affected suites + contracts/docs; C4 all gates, negative tests, evidence on disk. Write `NOT RUN:` + reason if skipped.
 
-## 4. Change Documentation
+## Family Invariants
 
-C2+ supplied logs record change/reason/proof. C0/C1 follow §0.1; discovered logs create no duty. Explicit requests/release contracts bind named logs; no unrelated records.
+Criteria (Two-Edit, comment/test bans, PR sizing): [Family Invariants](references/family-invariants.md).
+
+- FAMILY-CITE-01 (STRICT): cite `path:line` in findings/plans/reviews; proof gives command + output.
+- FAMILY-PROOF-01 (STRICT): every `dev-*` skill finishes with §3.
+- FAMILY-DESIGN-01 (STRICT): **Codebase/API > Static analysis & ratchets > Runtime verification > Minimal prose > Human review**; promote 2x mistakes via `$cxc-correct`, drop replaced prose.
+- FAMILY-SLOP-01 (STRICT): subtract first; validate untrusted boundaries, trust internal types; drop 1-line wrappers/re-exports and legacy APIs in one wave; derive state; 1–2 concerns/PR (<300 net prod L).
+- FAMILY-LEVER-01 (DEFAULT): script repeated checks; offload bulk reads to subagents; ship small end-to-end units.
+- FAMILY-TEST-01 (STRICT): default 0 new tests; prove via existing checks/probes (screenshots for visual fixes); retain 1–2 cases (`<=100L`) only for uncovered data-loss/security/race/wire/platform risks passing Two-Edit.
+- FAMILY-COMMENT-01 (STRICT): default 0 comments (<=4L); keep only licenses, external/protocol constraints/`@WARNING`, justified single-rule suppressions, public API contracts, or issue/RFC links; keep existing invariants.
+- FAMILY-SIZE-01 (STRICT): excl. blanks/comments, TS/JS <=500L, MJS <=600L, tests <=800L, prod functions <=200L/<=40 branches; oversized paths shrink-only.
 
 ## 5. Safety Rules
 
-- Search consumers before export removal; unused internal exports may go within scope; public removal needs compatibility/migration decisions.
-- Confirm import target files/exports; externalize config in files/env and name magic constants.
-- Surface async errors: verified JS/TS backend `neverthrow` boundaries (`dev-backend` §3), otherwise try/catch with contextual logs.
-- Destruction (ESCALATE): explicit approval for file deletion/table drops/state resets/cache clearing.
-- DEV-GIT-COMMIT-01 (DEFAULT): locally commit each complete implementation step; do not accumulate a feature uncommitted.
-- DEV-GIT-PUSH-01 (ESCALATE): explicit current-session approval for remote pushes, force pushes, remote branch creation and tags. Local commits are autonomous; completion grants no push permission.
-- DEV-SHELL-TEXT-01 (STRICT): generated prose/replacements use apply_patch/files/quoted-delimiter heredocs/--body-file, never double-quoted shell or sh -c payloads. Use `git -C <source>`. Nothing blocks a mistake.
-- DEV-PRIVACY-01 (STRICT): no raw client/personal transcripts, documents/figures, named private conversations or credentials in repo evidence/fixtures/samples. Store outside checkout; devlog records filename/date/summary. Codexclaw plans and evidence follow `crc state path` (outside the checkout in external mode). Before first branch push, list identifying company/product/people/distinctive-number terms and search the push range (DEFAULT). Fix hits by rewriting unpushed commits, never follow-up commits that retain exposed history.
-- Dependent delivery follows [stacked PRs](references/stacked-prs.md) (DEV-STACK-01, DEV-STACK-02, DEV-STACK-04, DEV-STACK-OPT-IN-01); retain its merge/native-selection grants.
+- Deleting files, dropping tables, resetting state, or clearing caches needs approval (ESCALATE); naming the target counts.
+- DEV-GIT-COMMIT-01 (DEFAULT): commit each complete step locally.
+- DEV-GIT-PUSH-01 (ESCALATE): pushes, force pushes, remote branches, and tags need session approval.
+- DEV-SHELL-TEXT-01 (STRICT): pass generated text via file, `--body-file`, or quoted heredoc, never double-quoted strings.
+- Never commit secrets, client docs, or private chats; scan before first push and rewrite unpushed commits if found.
+- Check all callers before removing exports (public needs migration). Handle actionable async errors with context.
+
+## Subagents
+
+Offload independent read-only questions to `explorer` (one bounded question, full skill paths); verify lines. Read [Delegation](../pabcd/references/delegation.md) first.
 
 ## Conditional Routes
 
-Read matching rows; repo tools own local facts.
-
 | When | Read |
 |---|---|
-| PR creation/review/merge, dependent delivery | [Stacked PRs](references/stacked-prs.md) (DEV-STACK-06/07) |
-| Method/repo requirement/strict trigger | [Methodology overlays](references/methodology-overlays.md) |
-| C2 conventional slice | [CRUD](references/product/crud-product-development.md) |
-| C2+ implementation/new abstraction | [Practice](references/development-practice.md) |
-| Debug/comprehend | `cxc-dev-debugging`; no defect: its `references/logic-analysis.md` |
-| Hosted CI | [CI evidence](references/hosted-ci-evidence.md) (DEV-CI-EVIDENCE-01) |
-| Questions | [Async questions](references/async-questions.md) |
-| Peer contact | Default-off; [peer collaboration](references/peer-collaboration.md) |
-| Composition/projection/JS | [Native execution](references/native-execution.md) |
-| Browser proof/extraction/UI QA | [Browser routing](references/browser-routing.md) |
-| Library behavior | Context7 resolve-library-id → query-docs; otherwise official docs |
-| Current/public/HTTP evidence | `cxc-search` |
-| Lost prior context | DEV-RECALL-01 (STRICT): `cxc-recall` chat+memory search; both miss: ask/report searches |
-| Code smells | `cxc-dev-code-reviewer` §3; boundary errors: `dev-architecture` §4 |
-| Types/static checks | [Static analysis](references/static-analysis.md), [gates](references/static-analysis-gate.md) |
-| Lane observation | [Waiting](../loop/references/waiting.md) (DISPATCH-POLL-BUDGET-01) |
-| Capability gap | Installed skills come from the host's skill list and these routers. DEV-SKILL-DISCOVERY-01 (DEFAULT): only for gaps, the external [catalog](references/skill-catalog.md) via `crc skill search/show`; built-ins win |
-| Ownership | [Ownership](references/skill-ownership.md); update owner first |
+| C2 CRUD feature | [CRUD slice](references/product/crud-product-development.md) |
+| New abstraction / unfamiliar repo | [Development practice](references/development-practice.md) |
+| PRs, reviews, merges, stacks | [Stacked PRs](references/stacked-prs.md) (DEV-STACK-06/07) |
+| CI evidence | [CI evidence](references/hosted-ci-evidence.md) (DEV-CI-EVIDENCE-01) |
+| Types & static checks | [Static analysis](references/static-analysis.md) |
+| Enforcing static checks | [gates](references/static-analysis-gate.md) |
+| Logs | [Logging](references/logging.md) |
+| Report / summary | [Reader documents](references/reader-documents.md) |
+| Browser use | [Browser routing](references/browser-routing.md) |
+| Library / public facts | [cxc-search](../search/SKILL.md), official docs first |
+| Earlier work not in context | [cxc-recall](../recall/SKILL.md) before asking |
+| Async user question | [Async questions](references/async-questions.md) |
+| Batching tools / smaller output | [Native execution](references/native-execution.md) |
+| Peer task / owner contact | [Peer collaboration](references/peer-collaboration.md) |
+| Named method (TDD, etc.) | [Methodology overlays](references/methodology-overlays.md) |
+| Missing skill | `crc skill search <words>`, [Skill catalog](references/skill-catalog.md) |
+| Mistake happened twice | [cxc-correct](../correct/SKILL.md) (`crc lint`, `crc correct --check`) |
+| Editing these skills | [Ownership](references/skill-ownership.md) |

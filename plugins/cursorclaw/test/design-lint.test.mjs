@@ -53,7 +53,7 @@ for (const name of readdirSync(join(fx, "good"))) {
 
 test("design-lint: a colored primary passes with a reason from the design record", () => {
   const page = (note) => "<style>" + note + " .btn { background: #2B59C3; color: #fff; }</style><button class=\"btn\">Send</button>";
-  const color = (note) => lintStatic("page.html", page(note)).filter((f) => f.id === "FE-COLOR-RESTRAINT-01");
+  const color = (note) => lintStatic("page.html", page(note), [], { app: true }).filter((f) => f.id === "FE-COLOR-RESTRAINT-01");
   assert.deepEqual(color("/* brand-primary: design record, blue means a confirmed step */"), []);
   const [bare] = color("");
   assert.equal(bare.level, "FAIL");
@@ -75,21 +75,23 @@ test("design-lint: dev-visualizer assets pass (no FAIL)", () => {
 
 test("design-lint: every reported id is defined in dev-design references", () => {
   const refs = join(here, "..", "skills", "dev-design", "references");
-  const corpus = ["build/anti-slop.md", "build/color-system.md", "build/slop-consensus-2026.md", "build/visual-audit-loop.md", "build/scroll-interaction.md", "copy/copy-tells.md"].map((p) => readFileSync(join(refs, p), "utf8")).join("\n");
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? walk(join(d, e.name)) : e.name.endsWith(".md") ? [join(d, e.name)] : []);
+  const corpus = walk(refs).map((p) => readFileSync(p, "utf8")).join("\n");
   const seen = new Set();
   for (const dir of ["bad", "good"]) for (const n of readdirSync(join(fx, dir))) for (const f of run(n, join(fx, dir, n))) seen.add(f.id);
   for (const id of seen) assert.ok(corpus.includes(id), `undefined rule id ${id}`);
-  for (const id of ["FE-VISUAL-AUDIT-02", "FE-TYPO-FLOOR-01", "FE-COLOR-CONTRAST-01"]) assert.ok(corpus.includes(id) || readFileSync(join(refs, "build/color-system.md"), "utf8").includes(id), id);
+  for (const id of ["FE-VISUAL-AUDIT-02", "FE-TYPO-FLOOR-01", "FE-COLOR-CONTRAST-01"]) assert.ok(corpus.includes(id), id);
 });
 
-test("design-lint CLI exit codes: 1 on FAIL, 0 on clean, 3 on missing input", () => {
+test("design-lint CLI exit codes: 1 on FAIL, 2 on WARN, 0 on clean, 3 on missing input", () => {
   const ui = join(scripts, "ui-lint.mjs");
-  assert.equal(spawnSync(process.execPath, [ui, join(fx, "bad", "left-accent-card.html")]).status, 1);
+  assert.equal(spawnSync(process.execPath, [ui, "--app", join(fx, "bad", "colored-buttons.html")]).status, 1);
+  assert.equal(spawnSync(process.execPath, [ui, join(fx, "bad", "left-accent-card.html")]).status, 2);
   assert.equal(spawnSync(process.execPath, [ui, join(fx, "good", "neutral-buttons.html")]).status, 0);
   assert.equal(spawnSync(process.execPath, [ui, join(fx, "nope.html")]).status, 3);
   const cp = join(scripts, "copy-lint.mjs");
   assert.equal(spawnSync(process.execPath, [cp, "--year", "2026", join(fx, "bad", "korean-translationese.html")]).status, 2);
-  const js = spawnSync(process.execPath, [ui, "--json", join(fx, "bad", "colored-buttons.html")], { encoding: "utf8" });
+  const js = spawnSync(process.execPath, [ui, "--app", "--json", join(fx, "bad", "colored-buttons.html")], { encoding: "utf8" });
   assert.ok(JSON.parse(js.stdout).findings.some((f) => f.id === "FE-COLOR-RESTRAINT-01"));
 });
 
@@ -209,10 +211,10 @@ test("design-lint: scroll checks distinguish guarded from unguarded timelines", 
 
 test("design-lint: FE-NEUTRAL-RAMP-01 flags warm neutrals only in work tools", () => {
   const css = `<style>:root{--bg:#f5f5f4;--line:#e4e4e0;--line-2:#d6d6d1}</style>`;
-  const tool = lintStatic("t.html", css + "<table><tr><td>1</td></tr></table>");
+  const tool = lintStatic("t.html", css + "<table role=\"grid\"><tr><td>1</td></tr></table>");
   assert.ok(tool.some((f) => f.id === "FE-NEUTRAL-RAMP-01"), "warm grays in a table page warn");
   const page = lintStatic("p.html", css + "<main><p>editorial</p></main>");
   assert.ok(!page.some((f) => f.id === "FE-NEUTRAL-RAMP-01"), "editorial page is not flagged");
-  const cool = lintStatic("c.html", `<style>:root{--bg:#f3f3f3;--line:#e5e5e5;--line-2:#d0d7de}</style><table></table>`);
+  const cool = lintStatic("c.html", `<style>:root{--bg:#f3f3f3;--line:#e5e5e5;--line-2:#d0d7de}</style><table role="grid"></table>`);
   assert.ok(!cool.some((f) => f.id === "FE-NEUTRAL-RAMP-01"), "achromatic and cool grays pass");
 });

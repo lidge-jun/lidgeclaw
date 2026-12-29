@@ -24,7 +24,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, "..", "..", "..");
 const payloadRoot = resolve(here, "..");
 const payloadBin = join(payloadRoot, "bin", "cxc.mjs");
-const rootBin = join(repoRoot, "bin", "codexclaw.mjs");
+const rootBin = join(repoRoot, "bin", "cursorclaw.mjs");
 
 test("payload bin exists and `help` exits 0 headed as the payload dispatcher", () => {
   assert.ok(existsSync(payloadBin), "plugins/cursorclaw/bin/cursorclaw.mjs must exist");
@@ -51,8 +51,8 @@ test("parity: every payload COMMAND_TABLE verb is handled by the root bin", asyn
   for (const verb of verbs) {
     assert.ok(rootVerbs.has(verb), `root bin must handle payload verb '${verb}'`);
   }
-  // Root-only extras are allowed (repo-checkout surfaces) — just document them.
-  for (const extra of ["gui", "map", "help"]) {
+  // Extras without a component: gui/map are checkout-only; lint, correct, pr-wait run shipped scripts.
+  for (const extra of ["gui", "map", "lint", "correct", "pr-wait", "help"]) {
     assert.ok(rootVerbs.has(extra), `root bin should still carry '${extra}'`);
   }
 });

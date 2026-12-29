@@ -1,11 +1,6 @@
 # ML Infrastructure — GPU Clusters, Model Registry, Serving
 
-Last reviewed: 2026-06-16
-Applies to: NVIDIA GPU clusters, model serving platforms, MLOps
-When to read: ML infrastructure provisioning or model deployment
-Canonical owner: dev-devops (infra layer); dev-backend owns API/serving code patterns
-
----
+For pending pods, run `kubectl describe pod "$POD" -n "$NS"`. Distinguish insufficient GPUs from selector or taint mismatches. For a running but unready pod, check model digest, load time and memory headroom.
 
 ## §1 GPU Cluster Management
 
@@ -97,10 +92,10 @@ models/
 
 | Pattern | When | Tool |
 |---------|------|------|
-| REST/gRPC API | Low-medium throughput, general models | FastAPI, TorchServe, Triton |
+| REST/gRPC API | Low-medium throughput, general models | FastAPI, vLLM, Triton (TorchServe is no longer maintained) |
 | Batch inference | Large dataset, latency-tolerant | Spark, Ray, SageMaker Batch |
 | Streaming | Real-time features, event-driven | Kafka + model sidecar |
-| Edge inference | Latency-critical, privacy-sensitive | ONNX Runtime, TF Lite, Core ML |
+| Edge inference | Latency-critical, privacy-sensitive | ONNX Runtime, LiteRT (formerly TF Lite), Core ML |
 
 ### K8s Serving with Scale-to-Zero
 
@@ -119,31 +114,21 @@ spec:
     - type: prometheus
       metadata:
         serverAddress: http://prometheus:9090
-        metricName: http_requests_total
-        query: rate(http_requests_total{service="model-server"}[2m])
+        # Measure at the gateway. Pods report nothing while scaled to zero.
+        query: sum(rate(gateway_requests_total{service="model-server"}[2m]))
         threshold: "10"
   cooldownPeriod: 300  # 5min before scale-down
 ```
 
 ### Health Checks for Model Servers
 
-```python
-# FastAPI model server health
-@app.get("/health")
-async def health():
-    return {"status": "ok", "model_loaded": model is not None}
+| Probe | Pass | Failure action |
+|---|---|---|
+| Startup | Weights loaded and bounded warm-up succeeded | Inspect model version and device placement |
+| Liveness | Event loop responds | Keep downstream calls out of this probe |
+| Readiness | Last warm-up succeeded and worker accepts work | Return 503 without exception details |
 
-@app.get("/ready")
-async def ready():
-    # Verify model can actually inference
-    try:
-        _ = model.predict(dummy_input)
-        return {"status": "ready"}
-    except Exception as e:
-        return JSONResponse({"status": "not_ready", "error": str(e)}, status_code=503)
-```
-
----
+Exercise idle → first request. If the gateway cannot buffer work within the latency budget, retain a warm replica.
 
 ## §4 Edge Inference Triage
 
@@ -175,7 +160,7 @@ Full model (PyTorch/TF)
 | ONNX Runtime | Cross-platform | General inference, web |
 | TensorRT | NVIDIA GPU | GPU-optimized inference |
 | Core ML | Apple devices | iOS/macOS on-device |
-| TF Lite | Mobile/embedded | Android, IoT |
+| LiteRT (formerly TF Lite) | Mobile/embedded | Android, IoT |
 
 ---
 

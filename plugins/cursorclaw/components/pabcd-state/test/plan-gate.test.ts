@@ -215,3 +215,21 @@ test("research gate: a record that links outside the unit is refused", { skip: p
     assert.equal(go("unit-link", "002_real.md").ok, true, "a linked unit is still the unit");
   } finally { rmSync(cwd, { recursive: true, force: true }); }
 });
+
+test("plan-gate rejects unfilled workClass placeholder unless overridden in attest", () => {
+  const cwd = freshCwd();
+  try {
+    const unit = join(cwd, "devlog", "_plan", "000000_wc");
+    mkdirSync(unit, { recursive: true });
+    writeFileSync(join(unit, "000_plan.md"), "# 000 — demo\n- Request / Class: <C2|C3|C4> | Write scope: src/\n", "utf8");
+    const att = { from: "P", to: "A", did: "plan", planUnit: "devlog/_plan/000000_wc", research: SKIP } as const;
+    const blocked = validatePlanArtifacts(att, cwd);
+    assert.equal(blocked.ok, false);
+    assert.match(blocked.ok ? "" : blocked.reason, /unfilled workClass placeholder/);
+    assert.equal(validatePlanArtifacts({ ...att, workClass: "C3" }, cwd).ok, true);
+    writeFileSync(join(unit, "000_plan.md"), "# 000 — demo\n- Request / Class: C2 | Write scope: src/\n", "utf8");
+    const passed = validatePlanArtifacts(att, cwd);
+    assert.equal(passed.ok, true);
+    assert.equal(passed.ok && passed.workClass, "C2");
+  } finally { rmSync(cwd, { recursive: true, force: true }); }
+});

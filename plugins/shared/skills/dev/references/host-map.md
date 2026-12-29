@@ -40,7 +40,6 @@ These parts apply to Codex only. Skip them elsewhere: the V1 and V2 agent famili
 registration, `agents/*.toml`, `config.toml` keys, `crc enable` and the Codex thread database.
 
 Model aliases such as luna and sol are Codex models. Elsewhere leave the model unset, or use one that the host offers.
-`cxc-lunasearch` then runs with ordinary explorer agents and is not the cheap lane it describes.
 
 ## Continuing a loop
 

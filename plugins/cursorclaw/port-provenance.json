@@ -1,13 +1,21 @@
 {
   "$schema": "port-provenance/v1",
-  "description": "Maps each codexclaw skill/rule family to its upstream provenance and records deliberate downstream deltas.",
+  "description": "Maps each cursorclaw skill/rule family to its upstream provenance and records deliberate downstream deltas.",
   "entries": [
+    {
+      "skill": "correct",
+      "upstream": null,
+      "destination": "plugins/cursorclaw/skills/correct/SKILL.md",
+      "status": "extension",
+      "deltas": ["2-occurrence mistake promotion loop backed by zero-dep crc lint, crc correct --check, and red/green fixtures"],
+      "gate": "npm run gate, npm test (port-provenance, gate)"
+    },
     {
       "skill": "dev",
       "upstream": { "repository": "lidge-jun/pabcd_initiative", "path": "skills/dev/SKILL.md" },
       "destination": "plugins/cursorclaw/skills/dev/SKILL.md",
       "status": "adapted",
-      "deltas": ["cxc CLI surface", "worktree-aware safety rules"],
+      "deltas": ["crc CLI surface", "worktree-aware safety rules", "host-map.md translation layer"],
       "gate": "npm test (manifest-policy, gate.mjs)"
     },
     {
@@ -76,30 +84,6 @@
       "gate": "npm test (manifest-policy, design-lint)"
     },
     {
-      "skill": "dev-diagram-viewer",
-      "upstream": null,
-      "destination": "plugins/cursorclaw/skills/dev-diagram-viewer/SKILL.md",
-      "status": "deprecated-redirect",
-      "redirectTo": "dev-visualizer",
-      "gate": null
-    },
-    {
-      "skill": "dev-frontend",
-      "upstream": null,
-      "destination": "plugins/cursorclaw/skills/dev-frontend/SKILL.md",
-      "status": "deprecated-redirect",
-      "redirectTo": "dev-design",
-      "gate": null
-    },
-    {
-      "skill": "dev-scaffolding",
-      "upstream": { "repository": "lidge-jun/pabcd_initiative", "path": "skills/dev-scaffolding/SKILL.md" },
-      "destination": "plugins/cursorclaw/skills/dev-scaffolding/SKILL.md",
-      "status": "adapted",
-      "deltas": ["Codex devlog conventions"],
-      "gate": "npm test (manifest-policy)"
-    },
-    {
       "skill": "dev-security",
       "upstream": { "repository": "lidge-jun/pabcd_initiative", "path": "skills/dev-security/SKILL.md" },
       "destination": "plugins/cursorclaw/skills/dev-security/SKILL.md",
@@ -116,19 +100,11 @@
       "gate": "npm test (manifest-policy)"
     },
     {
-      "skill": "dev-uiux-design",
-      "upstream": null,
-      "destination": "plugins/cursorclaw/skills/dev-uiux-design/SKILL.md",
-      "status": "deprecated-redirect",
-      "redirectTo": "dev-design",
-      "gate": null
-    },
-    {
       "skill": "pabcd",
       "upstream": { "repository": "lidge-jun/pabcd_initiative", "path": "skills/dev-pabcd/SKILL.md" },
       "destination": "plugins/cursorclaw/skills/pabcd/SKILL.md",
       "status": "adapted",
-      "deltas": ["local FSM persistence", "agent-gated attest CLI", "completion check in cxc loop finish"],
+      "deltas": ["local FSM persistence", "agent-gated attest CLI", "completion check in crc loop finish"],
       "gate": "npm test (pabcd-state/*, gate.mjs)"
     },
     {
@@ -136,7 +112,7 @@
       "upstream": { "repository": "lidge-jun/pabcd_initiative", "path": "skills/dev-pabcd/SKILL.md" },
       "destination": "plugins/cursorclaw/skills/interview/SKILL.md",
       "status": "adapted",
-      "deltas": ["Extracted as standalone Codex skill surface", "HITL-only in goal mode"],
+      "deltas": ["Extracted as standalone skill surface", "HITL-only in goal mode"],
       "gate": "npm test (interview.test.ts)"
     },
     {
@@ -153,14 +129,6 @@
       "destination": "plugins/cursorclaw/skills/search/SKILL.md",
       "status": "adapted",
       "deltas": ["Codex web_search tool integration", "absorbed ultraresearch protocol"],
-      "gate": "npm test (manifest-policy)"
-    },
-    {
-      "skill": "lunasearch",
-      "upstream": null,
-      "destination": "plugins/cursorclaw/skills/lunasearch/SKILL.md",
-      "status": "extension",
-      "deltas": ["Cheap parallel discovery lane for search"],
       "gate": "npm test (manifest-policy)"
     },
     {
@@ -209,7 +177,7 @@
       "upstream": null,
       "destination": "plugins/cursorclaw/skills/repo-map/SKILL.md",
       "status": "extension",
-      "deltas": ["Tree-sitter + PageRank structure map"],
+      "deltas": ["Tree-sitter structure map, vendored RepoMapper (see scripts/NOTICE.md)"],
       "gate": "npm test (repo-map-*.test.mjs)"
     },
     {
@@ -219,30 +187,16 @@
       "status": "extension",
       "deltas": ["Codex-app managed-worktree safety procedure"],
       "gate": null
-    },
-    {
-      "skill": "orchestrate",
-      "upstream": null,
-      "destination": "plugins/cursorclaw/skills/orchestrate/SKILL.md",
-      "status": "deprecated-redirect",
-      "redirectTo": "pabcd",
-      "gate": null
-    },
-    {
-      "skill": "goalplan",
-      "upstream": null,
-      "destination": "plugins/cursorclaw/skills/goalplan/SKILL.md",
-      "status": "deprecated-redirect",
-      "redirectTo": "loop",
-      "gate": null
-    },
-    {
-      "skill": "skill-hub",
-      "upstream": null,
-      "destination": "plugins/cursorclaw/skills/skill-hub/SKILL.md",
-      "status": "deprecated-redirect",
-      "redirectTo": "dev",
-      "gate": null
     }
+  ],
+  "retired": [
+    { "skill": "dev-scaffolding", "replacedBy": "dev-architecture", "documentationOwner": "pabcd", "removed": "2026-12-30" },
+    { "skill": "lunasearch", "replacedBy": "search", "removed": "2026-12-30" },
+    { "skill": "orchestrate", "replacedBy": "pabcd", "removed": "2026-12-26" },
+    { "skill": "goalplan", "replacedBy": "loop", "removed": "2026-12-26" },
+    { "skill": "skill-hub", "replacedBy": "dev", "removed": "2026-12-26" },
+    { "skill": "dev-frontend", "replacedBy": "dev-design", "removed": "2026-12-26" },
+    { "skill": "dev-uiux-design", "replacedBy": "dev-design", "removed": "2026-12-26" },
+    { "skill": "dev-diagram-viewer", "replacedBy": "dev-visualizer", "removed": "2026-12-26" }
   ]
 }

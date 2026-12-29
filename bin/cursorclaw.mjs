@@ -281,6 +281,7 @@ const TOP_LEVEL_HELP = [
   "  status                         show declared feature-flag state",
   "  doctor                         run plugin health checks",
   "  reset                          remove scoped .codexclaw state/generated files",
+  "  lint | correct                 zero-dep discipline lint, shrink-only ratchets & /correct fixtures",
   "",
   "PABCD / loop:",
   "  session current|bind           verify native identity or recover missing FSM state",
@@ -306,6 +307,7 @@ const TOP_LEVEL_HELP = [
   "Operations:",
   "  subagents                      read/write per-role subagent model+prompt config",
   "  provider                       show read-only opencodex provider status",
+  "  pr-wait <pr>                   wait for PR checks/readiness/change via gh (head-bound)",
   "  bg run|list|get|cancel|drain   background tasks; drain collects this session's results",
   "  serve                          run the bridge server",
   "  service                        install/uninstall/status the serve daemon",
@@ -603,6 +605,21 @@ if (isMain) switch (cmd) {
     // an install hint when Python deps are missing.
     process.exit(runRepoMap(process.argv.slice(3)));
     break;
+  case "lint": {
+    const { runLintCli } = await import("../plugins/cursorclaw/scripts/lint-discipline.mjs");
+    process.exit(runLintCli(process.argv.slice(3)));
+    break;
+  }
+  case "correct": {
+    const { runCorrectCli } = await import("../plugins/cursorclaw/scripts/check-corrections.mjs");
+    process.exit(runCorrectCli(process.argv.slice(3)));
+    break;
+  }
+  case "pr-wait": {
+    const { runPrWaitCli } = await import("../plugins/cursorclaw/scripts/pr-wait.mjs");
+    process.exit(await runPrWaitCli(process.argv.slice(3)));
+    break;
+  }
   case "provider":
     process.exit(runProvider(process.argv.slice(3)));
     break;

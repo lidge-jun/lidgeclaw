@@ -1,8 +1,6 @@
 # Node Backend Debugging (Express / Fastify / NestJS)
 
-Covers Express 5, Fastify 5, NestJS 11, plus cross-cutting Node server
-diagnostics (AsyncLocalStorage, diagnostics_channel, heap snapshots).
-Lineage: gpt-5.5 Tier-2 research (2026-07-07).
+Trace one request ID through middleware, handler and error hooks. A missing transition narrows the breakpoint.
 
 ## Phase 0 — Environment Detection
 
@@ -47,7 +45,10 @@ env | grep -E 'DEBUG|NODE_OPTIONS|NODE_ENV'
   v5 requires full JSON Schema with `type` everywhere.
 - Repro without a socket: `fastify.inject()`.
 
-## NestJS 11
+## NestJS
+
+Written against NestJS 11. Version 12 is current, so check its migration guide before relying
+on a flag below.
 
 - **DI errors workflow** (UnknownDependenciesException): read the exact
   provider/module/index in the message; check the provider is in `providers`,
@@ -90,8 +91,9 @@ node --heapsnapshot-signal=SIGUSR2 app.js                      # then: kill -USR
 
 ## Cleanup
 
+Detach and stop only processes started for this run. Restore prior flags and remove only your probes and generated artifacts.
+
 ```bash
-unset DEBUG NODE_OPTIONS
 # remove temporary hooks, diagnostics_channel subscribers, attachValidation,
 # verbose logger levels, inspector ports, Devtools registration
 git diff | rg 'addHook|attachValidation|logger.*debug|--inspect' | head

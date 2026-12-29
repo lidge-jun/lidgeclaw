@@ -16,7 +16,7 @@ One tell proves little; clusters and repetition are the signal. Copy the client 
 copy quoted from the brief are exempt: a FAIL on client copy is waived with the brief as the
 reason.
 
-Owner note (A/B 2026-11-21, devlog `010b`): this owner's register uses two-fragment
+Owner note (A/B 2026-11-21): this owner's register uses two-fragment
 headlines, contrast frames and imperative headlines on purpose. Those devices are WARN only
 when they exceed the device budget in [copy-process.md](copy-process.md), never FAIL, and an
 abstract category line such as "AI 에이전트 운영의 새로운 기준" is not a tell for this owner.
@@ -31,8 +31,8 @@ lives there. The ids below are the lint ids that implement them.
 | Id | Level | Detects | Fix |
 |---|---|---|---|
 | `copy-residue` | FAIL | Chatbot or template residue on the page: "Certainly!", "I hope this helps", "As an AI", "[Company Name]", `{{token}}`, lorem ipsum, a left `[NEED]` / `TODO`, rendered markdown (`**`, `##`) | Delete; write the real line or a visible placeholder listed in the report |
-| `copy-invented-figure` | FAIL | Specific numbers, percentages, counts, ratings or "N+ teams" not in the fact sheet; round unsourced proof ("10,000+", "99.9%", "3x faster") | Use only fact-sheet figures with units, in a sentence; otherwise a plainer line |
-| `copy-fake-proof` | FAIL | Testimonials, quotes, logo walls, case-study counts the brief does not supply | Remove the section, or use supplied proof word for word |
+| `copy-invented-figure` | FAIL with `--facts`, WARN without | Specific numbers, percentages, counts, ratings or "N+ teams" not in the fact sheet; round unsourced proof ("10,000+", "99.9%", "3x faster") | Use only fact-sheet figures with units, in a sentence; otherwise a plainer line |
+| `copy-fake-proof` | FAIL with `--facts`, WARN without | Testimonials, quotes, logo walls, case-study counts the brief does not supply | Remove the section, or use supplied proof word for word |
 | `copy-default-cast` | FAIL | Default model names: Acme, Northwind, Nexus, Lumen, Apex, Zenith, Halcyon, Jane Doe, John Doe, Priya, Marcus, Sarah J., Lena M.; Latin names in a Korean-first UI | Names from the brief only; mock data uses locale-plausible names |
 | `copy-stale-year` | FAIL | Copyright or "as of" year older than the current year | Current year, or drop the year |
 | `copy-meta` | FAIL | Copy describing the layout, responsiveness, design system or the agent that built it ("아래 카드에서", "This section shows", "Below you'll find", viewport labels as content) | Delete; rationale belongs in DESIGN.md (FE-METACOPY-01 in anti-slop.md) |

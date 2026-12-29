@@ -1,6 +1,6 @@
 ## 6. Subagent Review Mode
 
-Parallelize review only when domain breadth exceeds one reviewer's context (e.g., frontend + backend + infra in a single diff, or when the diff spans too many unrelated domains for a single pass). Each subagent receives its file subset, the review process from sections 1-5, and outputs structured findings. The main agent deduplicates, normalizes severity, and presents a unified review.
+Parallelize review only when domain breadth exceeds one reviewer's context (e.g., frontend + backend + infra in a single diff, or when the diff spans too many unrelated domains for a single pass). Each subagent receives its file subset, the procedure in SKILL.md, and outputs structured findings. The main agent deduplicates, normalizes severity, and presents a unified review.
 
 ### AI Tool Integration Awareness
 
@@ -12,8 +12,7 @@ findings; they are evidence to inspect, not authority.
 
 ### AI Slop Cleanup Checklist (REVIEW-SLOP-01)
 
-Activate for explicit slop cleanup or >=3 slop findings. Lock behavior with green
-tests before deletion.
+Apply the [Family Invariants](../../dev/SKILL.md#family-invariants) on every diff. Verify behavior before and after pruning.
 
 | # | Category | Flag |
 |---|----------|------|
@@ -22,10 +21,10 @@ tests before deletion.
 | 3 | Excess complexity | Deep nesting, nested ternaries, god functions |
 | 4 | Needless abstraction | Pass-through or speculative indirection |
 | 5 | Boundary violations | Wrong-layer imports or misplaced logic |
-| 6 | Oversized modules | >250 pure LOC smell; >400 split rule is canonical |
+| 6 | Oversized modules | Over-limit growth or artificial splits |
 | 7 | Performance equivalents | Avoidable quadratic work or allocation |
 | 8 | Scope leaks | Mutable globals or scattered environment reads |
-| 9 | Missing behavior tests | Changed behavior without regression coverage |
+| 9 | Missing proof | Changed behavior without evidence |
 
 **REVIEW-GUARD-REMOVAL-01 (DEFAULT).** Deleting input validation or error handling at a
 trust boundary requires a regression test that actually EXERCISES the deleted path. For an
@@ -42,7 +41,7 @@ for removed search backends creeping back in as if they were available: `progrok
 `web-AI`, `Grok Expert`, `GPT Pro`, `Exa`, `Tavily`, `Perplexity`, `Brave`. These names may
 appear only in non-goal or historical framing.
 
-There is no automated check, and there cannot be a useful one: cursorclaw owns no registry
+There is no automated check, and there cannot be a useful one: codexclaw owns no registry
 of available backends to compare the prose against — `web_search` is host-provided.
 
 Judge by deletion kind. A **replacing/relocating** deletion (the check moved elsewhere) must
@@ -51,4 +50,4 @@ is removed too. For a **non-replacing** deletion, a regression that goes RED pro
 is load-bearing — do not approve the deletion.
 
 Test adequacy for prose-wording changes follows `dev-testing`'s `TEST-PROMPT-SEAM-01`; that
-skill owns test adequacy (see §"Scope" above) and this rule does not restate it.
+skill owns test adequacy.

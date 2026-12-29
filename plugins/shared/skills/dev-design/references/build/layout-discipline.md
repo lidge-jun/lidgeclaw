@@ -1,42 +1,30 @@
-# Layout Discipline Rules
+# Section layouts
 
-## Hero basics
+Craft checks for a page that already exists. They hold unless the direction gives a reason. The
+composition itself is open.
 
-- The main message and the primary action are visible at 1440 and 390 px without scrolling.
-- Plan type and image sizes together so neither crushes the other.
-- A logo wall, trust strip or pricing teaser gets its own section below (FE-HERO-01 in [anti-slop](anti-slop.md)).
+## Opening of the page
 
-## Hero composition
-
-**Alignment (FE-HERO-ALIGN-01, DEFAULT).** The chosen direction decides alignment and proportions.
-Check the render: a left-aligned headline must not sit beside an empty half. Something in the other
-half, behind the text or directly below has to carry weight.
-
-**Split heroes (FE-HERO-SPLIT-01, DEFAULT).** A split hero is fine. The defect is a boxed, generic
-screenshot or device frame that shows nothing real. Show a real product state, an authored graphic
-or a photograph.
+- It holds the offer and one action, visible at 1440 and 390 px without scrolling (FE-HERO-01).
+  Prices with conditions, calculators, tables, tool demos, logo walls and trust strips go below,
+  unless the brief asks for them there or the tool itself is the offer.
+- One main event, and the headline says the same thing. Plan their sizes together so neither crushes
+  the other.
+- **Axis (FE-HERO-ALIGN-01, DEFAULT).** One axis, chosen with the composition: left, center, right or
+  another. An empty half beside the headline is there on purpose or not at all.
+- **Pictures (FE-HERO-SPLIT-01, DEFAULT).** Any place is fine. The defect is a generic screenshot or
+  device frame that shows nothing real.
 
 Apps, dashboards and tools do not open with a hero.
 
-## Eyebrow Restraint (MANDATORY)
-- Maximum 1 eyebrow per 3 sections (hero counts as 1)
-- Pre-flight mechanical check: count uppercase+tracking instances ≤ ceil(sectionCount / 3)
-- Alternative: drop the eyebrow. Headline alone is enough.
+## Rhythm of sections
 
-## Section Layout Repetition Ban
-Do not repeat one section layout without a reason in the content.
-
-## Zigzag Alternation Cap
-- Max 2 consecutive left-image/right-text alternating sections
-- 3rd consecutive = fail. Break with full-width, vertical-stack, bento, or different family
-
-## Split-Header Ban
-- "Left big headline + right small explainer paragraph" as section header: BANNED as default
-- Stack vertically: headline on top, body below, max-width 65ch
+Decide which sections are strong and which are quiet, and be able to say why. Equal strength
+throughout, or one layout repeated for content that does not repeat, usually means nobody decided.
+Body text runs up to 65ch.
 
 ## Bento Rules
 - Cell count: EXACTLY as many cells as content items. No empty cells.
-- Rhythm: no one-sided repetition (6 left-image/right-text rows)
 
 ### Bento Composition (FE-BENTO-01, DEFAULT)
 
@@ -52,35 +40,8 @@ A bento is one composed object, not a pile of cards. Catch these failures before
 
 **Pre-ship check**: screenshot the bento, squint. If it reads as one interlocking slab, pass. If it reads as boxes floating near each other, recompose spans before touching colors.
 
-### App Bento (FE-BENTO-APP-01, DEFAULT, owner review 2026-11-21)
-
-Home screens, personal boards and overview pages legitimately need a bento: several unlike
-things (focus list, calendar, decisions, agent runs) share one viewport. The slop is not the
-grid; it is a marketing bento's grammar inside a tool. Rules:
-
-- **Size classes, not free spans.** Pick 2-3 fixed cell sizes (Apple widget model: S, M, L) on
-  one column grid, and design each module's content for its size. A module never stretches to
-  fill leftover height.
-- **Height comes from content, and columns end together.** No fixed-height module with empty
-  interior (a day calendar showing eight empty hours, a 545px list holding four rows). Trim to
-  the range that has data or collapse it. Ragged column bottoms read as floating boxes.
-- **One container grammar.** Either every module is a panel or none is; no card inside a card
-  (nest with a hairline or a label, never a second fill and radius), and no page that switches
-  to bare columns halfway down.
-- **Tool radius and chrome.** 6-8px panels, 12px gutters, 13px section labels with a count,
-  12px meta. 14px+ radius and 20px+ module titles are consumer-card styling.
-- **Every module must earn its cell.** Delete or merge modules that duplicate the sidebar,
-  show only zero counts, or list connector health that needs no action; demote them to a status
-  line. Order by what needs the user now (decisions, overdue) before ambient context.
-- **Semantic color budget.** Red marks one thing (needs action now). Overdue times, collector
-  warnings and "not checked" states in the same red turn the screen into alarm noise; use ink-2
-  for stale and reserve red for the single most urgent class.
-- **Default-stack tell.** `#0a0a0a` page + `#171717` cards + `white/10` borders + Inter + Geist
-  Mono is the stock shadcn dark theme. Ship at least one deliberate departure (type pairing,
-  surface model, or density) so the board reads as this product.
-
-Check: at 1440x900 the first viewport answers "what needs me now"; no module has more than 30%
-empty interior; column bottoms align within 24px; one nesting level.
+Boards inside an app (FE-BENTO-APP-01, DEFAULT) use two or three cell sizes on one grid, with the height
+set by the content.
 
 ## Section Content Limits
 - Long lists (>5 items): use cards/tabs/accordion/scroll-snap/carousel, not default <ul>
@@ -96,9 +57,9 @@ See `responsive-viewport.md` for the canonical containment rule (`max-w-[1400px]
 Every section type MUST declare its behavior at each viewport tier. "Tailwind handles it" is not a responsive strategy.
 
 ### Hero
-- **Desktop (≥1024px)**: the structure in the design record.
+- **Desktop (≥1024px)**: the chosen opening.
 - **Tablet (768-1023px)**: The same structure, adjusted until nothing is crushed or clipped.
-- **Mobile (<768px)**: The 390 px layout in the design record. Main message and action visible without scrolling, no clipped or overflowing text.
+- **Mobile (<768px)**: The chosen opening at 390 px. Offer and action visible without scrolling, no clipped or overflowing text.
 
 ### Split Text-Image (60/40, 50/50)
 - **Desktop**: Side-by-side columns.
@@ -126,14 +87,14 @@ Every section type MUST declare its behavior at each viewport tier. "Tailwind ha
 - **Mobile**: Always stack. Consistent order (no alternation). Pick image-then-text or text-then-image and keep it.
 
 ### CTA Section
-- **Desktop**: the structure in the design record.
+- **Desktop**: one action, found at once.
 - **Tablet**: Same, tighter padding.
-- **Mobile**: Full-width button. Remove decorative elements. Consider sticky bottom bar (see `mobile-ux.md`).
+- **Mobile**: Full-width button. Recompose the section for the width and keep the relation of words and main event. Consider a sticky bottom bar (see `mobile-ux.md`).
 
 ### Logo Wall
 - **Desktop**: Horizontal row or multi-row grid.
 - **Tablet**: Wrap to 2 rows if needed.
-- **Mobile**: Horizontal scroll-snap marquee or compact 2×3 grid. No orphan cells.
+- **Mobile**: Compact grid or wrapped rows. No orphan cells.
 
 ### Pricing/Spec Grid
 - **Desktop**: 2-3 column card layout.

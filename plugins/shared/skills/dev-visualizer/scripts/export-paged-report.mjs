@@ -814,7 +814,6 @@ async function main() {
 }
 
 export { runTool };
-// Hosts reach this file through a symlinked skill folder, so compare real paths.
 if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try { process.exitCode = await main(); }
   catch (error) { console.error(`export-paged-report: ${error.message}`); process.exitCode = 1; }

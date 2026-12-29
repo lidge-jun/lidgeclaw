@@ -421,7 +421,6 @@ export function validateEvidence(qaDir, { emitReceipt = false, now = () => new D
 // pathToFileURL rather than a "file://" + path concatenation: on Windows the real
 // URL is file:///D:/..., so the naive form never matches and the CLI silently does
 // nothing when run directly.
-// Hosts reach this file through a symlinked skill folder, so compare real paths.
 const isDirect = Boolean(process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url));
 if (isDirect) {
   const args = process.argv.slice(2);
@@ -433,7 +432,7 @@ if (isDirect) {
   }
   const dir = args.find((a) => !a.startsWith("--"));
   if (!dir) {
-    console.error("usage: validate-evidence.mjs <evidence-root>/<sessionId>/qa/ [--emit-receipt]  (evidence root: <durable>/evidence from crc state path)");
+    console.error("usage: validate-evidence.mjs <evidence-root>/<sessionId>/qa/ [--emit-receipt]  (evidence root: <durable>/evidence from cxc state path)");
     process.exit(2);
   }
   const result = validateEvidence(dir, { emitReceipt: args.includes("--emit-receipt") });

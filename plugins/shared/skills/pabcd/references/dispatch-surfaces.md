@@ -4,7 +4,7 @@ On Claude Code, Cursor or ZCode, translate tool names with the [Host map](../../
 
 Read before choosing how to fan work out. This file owns the choice between
 surfaces. [Delegation](delegation.md) owns what a subagent packet contains once
-the choice is made, and its V1/V2 section owns the tool schemas.
+the choice is made, and [Dispatch recipes](delegation-recipes.md) owns the tool schemas.
 
 ## DISPATCH-SURFACE-01 (STRICT) — name the surface before dispatching
 
@@ -127,8 +127,7 @@ Do not message its provisional ID or repeat its creation. If it provably has no
 assignment, the lane may be routed another way: a fork receives its assignment
 only in a follow-up. A queued `create_thread` already carries its assignment in
 the prompt, so another route could duplicate work. Report any orphaned worktree
-path; do not delete it. [Dispatch observations](https://github.com/lidge-jun/codexclaw/blob/v0.3.0/devlog/_plan/261009_prompt_reduction/evidence/dispatch-observations.md)
-records the evidence behind this distinction.
+path; do not delete it.
 
 ## DISPATCH-AUTHORITY-01 — asking for lane work is asking for the lanes
 
@@ -206,7 +205,7 @@ coordinator's packet or progress record instead.
 }
 ```
 
-Validate it with `node plugins/cursorclaw/scripts/check-lane-manifest.mjs <manifest.json>`.
+Validate it with `node "<pluginRoot>/scripts/check-lane-manifest.mjs" <manifest.json>`.
 
 Two rules the validator enforces because they are the ones people get wrong. An issue
 reference must name its repository — a bare number is ambiguous the moment lanes span

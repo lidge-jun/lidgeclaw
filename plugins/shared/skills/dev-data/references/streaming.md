@@ -1,16 +1,12 @@
 # Streaming & Event-Driven Data Patterns
 
-**Last reviewed**: 2026-07-02
-
-Kafka patterns, stream processing selection, and CDC integration.
-
----
+Replay a synthetic batch after interrupting the consumer between sink commit and offset commit. Reconcile unique event IDs and effects, including late updates.
 
 ## Kafka Configuration Essentials
 
 ### Topic Design
-- Partition count = expected peak throughput ÷ single-partition throughput
-- Avoid >50 partitions per topic unless proven necessary
+- Round peak rate divided by measured per-partition throughput up. Check hot keys and consumer concurrency before increasing partitions.
+
 - Use Schema Registry (Avro/Protobuf) for backwards-compatible schema evolution
 - Naming: `{domain}.{entity}.{event}` (e.g., `commerce.orders.created`)
 
@@ -18,18 +14,18 @@ Kafka patterns, stream processing selection, and CDC integration.
 
 | Semantic | Config | Use Case |
 |----------|--------|----------|
-| At-most-once | `acks=0` | Metrics, logs (loss acceptable) |
-| At-least-once | `acks=all` + idempotent consumer | Default for most pipelines |
-| Exactly-once | `enable.idempotence=true` + transactional API | Financial, billing, inventory |
+| At-most-once | Commit before handling, no retries | Loss acceptable |
+| At-least-once | Commit after durable sink write | Deduplicate by event ID |
+| Kafka transactional | Commit output records and input offsets together, consume with `read_committed` | External writes still need independent deduplication |
 
 ### Producer Tuning
 - `batch.size`: 16-64KB for throughput (default 16KB)
 - `linger.ms`: 5-50ms to allow batching
 - `compression.type`: `lz4` (speed) or `zstd` (ratio)
-- Always enable `enable.idempotence=true`
+- Pair `enable.idempotence=true` with `acks=all`. Producer idempotence alone cannot prevent duplicate sink writes.
 
 ### Consumer Patterns
-- Prefer cooperative rebalancing (`partition.assignment.strategy=cooperative-sticky`)
+- Prefer cooperative rebalancing. Kafka 4 brokers and clients: set `group.protocol=consumer` and do not set `partition.assignment.strategy`, which that protocol rejects. Classic protocol, Java: `org.apache.kafka.clients.consumer.CooperativeStickyAssignor`. Classic protocol, librdkafka clients: `cooperative-sticky`
 - Commit offsets after processing, not before
 - Monitor consumer lag via Prometheus metrics
 
@@ -54,7 +50,7 @@ PostgreSQL (WAL) → Debezium Connector → Kafka Topic → Consumer/Flink/Spark
 | Need | Choose |
 |------|--------|
 | Ultra-low latency (<100ms) + complex state | Apache Flink |
-| Existing Spark infrastructure + can tolerate >1s | Spark Structured Streaming |
+| Existing Spark infrastructure + can tolerate about 100ms to seconds | Spark Structured Streaming |
 | Simple transforms, data stays in Kafka | Kafka Streams (no extra cluster) |
 | Latency >1min acceptable | Batch with frequent scheduling |
 
@@ -77,7 +73,7 @@ Handle **late data** with watermarks: define maximum acceptable lateness, drop o
 ```
 Is real-time insight required?
 ├── Latency <100ms + complex joins/aggregations → Flink
-├── Latency <1s + existing Spark cluster → Spark Structured Streaming
+├── Latency 100ms to seconds + existing Spark cluster → Spark Structured Streaming
 ├── Latency <1s + Kafka-only transforms → Kafka Streams
 ├── Latency 1-60s + simple enrichment → Kafka consumer with micro-batch
 └── Latency >60s → Batch (Airflow/Dagster scheduled jobs)

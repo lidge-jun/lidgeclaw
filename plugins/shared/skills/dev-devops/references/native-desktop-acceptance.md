@@ -1,12 +1,6 @@
 # Native Desktop Acceptance — Tauri, AppKit/SwiftUI, WidgetKit, Menu-bar Apps
 
-Last reviewed: 2026-09-24
-Applies to: Tauri apps, AppKit/SwiftUI code linked into another host (Swift static library + C ABI), WidgetKit extensions, menu-bar/tray apps, native window materials, embedded runtimes and sidecars, macOS desktop release paths
-When to read: A change touches one of those surfaces, or you are asked for a desktop regression audit or release readiness
-Canonical owner: dev-devops native desktop acceptance
-Non-goals: building a desktop app for the user; iOS/Android (→ `dev-design/references/stacks/mobile-native.md`); approval prompts in depth (→ `macos-system-approvals.md`)
-
----
+Use for native desktop QA. For human approval prompts see [macOS](macos-system-approvals.md).
 
 ## §1 Scope and triggers (DESKTOP-SCOPE-01)
 
@@ -117,50 +111,7 @@ regressions" is not a finding when there was no desktop to regress.
 
 ## §6 Artifact identity (DESKTOP-ARTIFACT-01)
 
-When a desktop row depends on a built artifact, set `desktopArtifact: true` in
-its `verdict.json`, list its goalplan IDs in `criterionIds` (for example
-`["c-3"]`), and include exactly one `artifact-identity.json` in `artifactRefs`.
-The identity file uses `version: 1` and these fields:
-
-- Required `bundlePath` (the `.app` path) and `bundleExecutable` (the
-  `CFBundleExecutable` value); optional non-empty `bundleIdentifier`. The
-  executable component path must derive from
-  `<bundlePath>/Contents/MacOS/<bundleExecutable>`. The validator checks path
-  consistency; it does not read `Info.plist` to verify that value.
-- `components` contains exactly one record each for `app`, `executable`,
-  `archive`, `dmg`, and `updater`, plus any `sidecar` and `extension` records.
-  Each has a unique non-empty `id` and a `kind`. An applicable `app` has a path
-  to a `.app` directory containing `Contents/Info.plist` and a lowercase
-  `sha256` bundle tree digest. Compute it with
-  `node plugins/cursorclaw/skills/qa/scripts/validate-evidence.mjs --bundle-digest <path.app>`.
-  The tree digest covers file bytes, paths, directories and symlink targets;
-  bundle symlinks must resolve inside the bundle. Applicable executable and
-  archive records carry file SHA-256 digests; every other applicable file
-  component also carries a lowercase SHA-256 digest. Applicable executable,
-  sidecar and extension records additionally carry non-empty `architectures`.
-  An unavailable component uses `{ "applicable": false, "reason": "..." }`
-  and needs no path, digest or architectures. An applicable app requires an
-  applicable executable and archive.
-- `signing.mode` is `ad-hoc` or `Developer ID`. A Developer ID identity needs
-  non-empty `signing.teamId`; ad-hoc requires it absent or null.
-  `signing.entitlements` is a normalized object of boolean, string, finite
-  number or string-array values. Record values from the signature inspection.
-- `toolchain.xcodeSelectPath`, `toolchain.sdk` and
-  `toolchain.swiftcVersion` are required non-empty strings; `rustVersion` and
-  `bunVersion` are optional when those tools were used. `coveredRowIds` must
-  include the verdict's desktop scenario ID.
-
-`validate-evidence.mjs --emit-receipt` validates referenced identities and
-hashes each verdict and identity file into typed QA receipt `artifactManifest`
-entries (`path`, `sha256`, `kind`, optional `criterionIds`). It copies the
-validated verdict's IDs to its identity entry; receipt parsing rechecks bytes
-and that binding. A schemaVersion 2+ recorded final gate requires a matching
-identity entry for every non-native desktop criterion. Default v1 plans use QA
-ingress validation only. A `presented: "native"` criterion uses the soft native
-observation advisory and has no artifact-manifest requirement from this gate.
-An ad-hoc single-architecture `.app` does not satisfy a universal Developer
-ID, DMG or updater row. The archive hash binds its bytes but the validator
-does not unpack it to prove the app is inside.
+For a built artifact, follow the [identity and receipt contract](desktop-artifact-identity.md). Bind the exact signed bytes to the scenario and criterion IDs. A host build cannot certify a distributed archive.
 
 ## §7 Tauri, Rust and Swift boundary (DESKTOP-FFI-01)
 
@@ -185,7 +136,7 @@ executable:
 
 Widgets live in their own extension and update through timelines. In practice
 the extension has its own build product, compile mode, entry point, placement
-under `Contents/PlugIns` and signature (the OpenCodex case in cursorclaw issue
+under `Contents/PlugIns` and signature (the OpenCodex case in codexclaw issue
 #232). Widget success says nothing about the menu-bar panel, and the reverse.
 
 ## §9 Sidecars and universal binaries (DESKTOP-UNIVERSAL-01)
@@ -200,7 +151,7 @@ under `Contents/PlugIns` and signature (the OpenCodex case in cursorclaw issue
   entitlements. JIT runtimes under Hardened Runtime need
   `com.apple.security.cs.allow-jit`, or they may fall back or crash.
 - Use the shipped behavioral oracle:
-  `node plugins/cursorclaw/skills/dev-devops/scripts/verify-lipo-command.mjs --artifact <file> --arch <a> --arch <b> --candidate-json '<argv-json>'`.
+  `node "<pluginRoot>/skills/dev-devops/scripts/verify-lipo-command.mjs" --artifact <file> --arch <a> --arch <b> --candidate-json '<argv-json>'`.
   It compares the reported architecture set exactly (`arm64` and `arm64e`
   differ), runs the candidate argv against the good artifact, creates a thin
   negative control and requires the candidate to fail on it. The candidate
@@ -264,4 +215,4 @@ its rows, evidence levels and artifact ids, and list every row that is not
 
 - Tauri v2: [System tray](https://v2.tauri.app/learn/system-tray/), [tray API](https://v2.tauri.app/reference/javascript/api/namespacetray/), [sidecars](https://v2.tauri.app/develop/sidecar/), [macOS signing](https://v2.tauri.app/distribute/sign/macos/), [app bundle](https://v2.tauri.app/distribute/macos-application-bundle/), [DMG](https://v2.tauri.app/distribute/dmg/), [updater](https://v2.tauri.app/plugin/updater/)
 - Apple: [NSStatusItem](https://developer.apple.com/documentation/appkit/nsstatusitem), [NSGlassEffectView](https://developer.apple.com/documentation/appkit/nsglasseffectview), [WidgetKit](https://developer.apple.com/documentation/widgetkit), [notarizing](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution), [common notarization issues](https://developer.apple.com/documentation/security/resolving-common-notarization-issues), [Hardened Runtime](https://developer.apple.com/documentation/security/hardened-runtime), [allow-jit](https://developer.apple.com/documentation/bundleresources/entitlements/com.apple.security.cs.allow-jit)
-- The OpenCodex case: cursorclaw issue #232. Executed `lipo` results: repository devlog `260923_native_desktop_acceptance/001_research.md` (not shipped in the plugin payload)
+- The OpenCodex case: codexclaw issue #232. Executed `lipo` results: repository devlog `260923_native_desktop_acceptance/001_research.md` (not shipped in the plugin payload)

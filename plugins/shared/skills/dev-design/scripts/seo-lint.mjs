@@ -12,9 +12,9 @@
 // as INFO "not checked", never as a pass.
 // Exit: 0 clean, 1 any FAIL, 2 WARN only, 3 could not run.
 
-import { readFileSync, readdirSync, realpathSync, statSync, existsSync } from "node:fs";
+import { realpathSync, readFileSync, readdirSync, statSync, existsSync } from "node:fs";
 import { join, extname, dirname, basename, relative } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { lineAt, emit } from "./lint-core.mjs";
 
 const SEARCH_BOTS = ["Googlebot", "Bingbot", "OAI-SearchBot", "Claude-SearchBot", "PerplexityBot"];
@@ -233,5 +233,4 @@ async function main() {
   process.exit(code);
 }
 
-// Hosts reach this file through a symlinked skill folder, so compare real paths.
 if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();

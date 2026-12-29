@@ -1,80 +1,107 @@
 ---
 name: cxc-pabcd
-description: "Use for Plan-Audit-Build-Check-Done work. Triggers: PABCD, plan this, 기획, 단계별로, 요구사항 정리."
+description: "Use to plan, audit, build and check one substantial change, or to write a plan only. Skip for small fixes. Triggers: PABCD, plan this, 기획, 단계별로, 요구사항 정리."
 metadata:
-  last-verified: "2026-07-02"
-  short-description: "PABCD loop (Interview/Plan/Audit/Build/Check/Done) with class-scaled depth."
+  last-verified: "2026-12-26"
+  short-description: "Plan, audit, build, check and record one change, with depth set by risk."
 ---
 
-# PABCD Workflow
+# Plan, audit, build, check, done
 
 On Claude Code, Cursor or ZCode, translate tool names with the [Host map](../dev/references/host-map.md).
 
-PABCD keeps session state and a transition ledger. Before state control, read [Phase control](references/phase-control.md) for commands, bindings, artifacts, attestations and state files (SESSION-IDENTITY-01, ORCH-ARTIFACT-01, ATTEST-SHAPE-01).
+Take one substantial change through five recorded phases.
 
-## Intent boundary
-
-Loading grants no execution authority; explicit limits win. [cxc-dev](../dev/SKILL.md) owns class, fast path, reading, proof and safety; [cxc-loop](../loop/SKILL.md) owns HOTL activation.
-
-## How It Works
-
-```text
-IDLE -> P -> A -> B -> C -> D -> IDLE
-         any phase -> I -> P
-```
-
-I preserves plan/audit context and needs HITL with no active goal. Interactive P/A/B pause for confirmation; C/D proceed after their work. Goal-mode cycles explicitly enter P through phase control.
+- Use it for work of class C2 or higher ([cxc-dev](../dev/SKILL.md) defines the classes) and for plan-only requests.
+- Fix C0 and C1 work directly. For several cycles until done, use [cxc-loop](../loop/SKILL.md).
+- A plan-only request ends when you return the plan. It changes no phase and no code.
 
 ## Phases
 
-Read the mandatory owner before its work.
+`IDLE -> P -> A -> B -> C -> D -> IDLE`. Continue reversible work within the grant. Pause after P, A and B only for explicit HITL or a required host checkpoint. Stop before an irreversible or unauthorized action.
+Choose the delivery tier from explicit grants: `local` (default, full-stop before push), `ready` (push, open PR and verify checks), or `merge` (full-send through authorized merge after required reviews and checks on that head). No tier grants deployment. Interview (I) can be entered from any phase, only without an active goal: [cxc-interview](../interview/SKILL.md).
 
-| Phase / trigger | Work and mandatory owner |
-|---|---|
-| I | Clarify requirements: [cxc-interview](../interview/SKILL.md). Hints do not enter phases. |
-| P, including plan-only | Explore and plan without implementation. Send research lanes first, before any architect: [Research gate](references/research-gate.md) (RESEARCH-GATE-01). [Plan phase](references/phase-plan.md) owns consultation, dependency order (PHASE-SPLIT-01), scope and verifiers. C2+ reads [Plan output](references/plan-output.md). |
-| A, if authorized | Audit, resolve/rebut blockers and re-audit to pass/justified near-pass: [Audit phase](references/phase-audit.md). |
-| B | Implement audited scope, verify and surface deviations; cxc-dev owns git (DEV-GIT-COMMIT-01, DEV-GIT-PUSH-01); declared stacks read [Stacked PRs](../dev/references/stacked-prs.md) (DEV-STACK-02). |
-| C | Fresh relevant proof and source-of-truth sync: [Check phase](references/phase-check.md). |
-| D | Record conclusion, changes and evidence; update STATUS and the devlog (`crc devlog path`), apply cxc-dev git rules, resolve this work-phase's pending work and close to IDLE. Read [Reader documents](../dev/references/reader-documents.md) (READER-DOC-02/04). |
-| P/A defining render/conditional checks | Read Check phase above for reachable activation and observable evidence. |
+Only these commands move a phase. Inside Codex omit `--session`. On Windows write the JSON to a file and pass `--attest-file <path>`.
 
-LOOP-PESSIMIST-01 (DEFAULT): for loop/multi-pass D, record what did not improve, which hypothesis died and what evidence would refute the direction.
+```sh
+crc orchestrate P
+crc plan init <slug>     # prints the unit path; fill 000_plan.md
+crc orchestrate A --attest '{"from":"P","to":"A","did":"<plan path>","planUnit":"<unit path>","research":{"size":"standard","record":"000_plan.md"},"workClass":"C3","workPhaseId":"wp1"}'
+crc orchestrate B --attest '{"from":"A","to":"B","did":"<audit result>","auditOutput":"<pasted reviewer verdict and findings>","auditVerdict":"pass","workPhaseId":"wp1"}'
+crc orchestrate C --attest '{"from":"B","to":"C","did":"<changed files>","workPhaseId":"wp1"}'
+crc receipt test -- <check command>     # prints the receipt path
+crc orchestrate D --attest '{"from":"C","to":"D","did":"<evidence>","checkOutput":"<last lines>","exitCode":0,"auditOutput":"VERDICT: PASS — independent C-Gate verified diff and tests","testReceiptPath":"<receipt path>","workPhaseId":"wp1"}'
+```
+
+Replace the example verdict with the actual independent review. C3 and above require substantive `auditOutput` at both A>B and C>D. Without a bound plan omit `workPhaseId` and `testReceiptPath`. Only when adding test lines, include [review](references/phase-control.md#test-additions) at C>D. A phase counts only when its command succeeded and its work exists.
+
+### P: plan
+
+1. Ground in the repo first: read the touched code, callers, and tests.
+2. Research when outside facts, unfamiliar tradeoffs, or non-revertible risks could change the plan (standard: 2 read-only lanes; deep: 3–4 lanes; [Research gate](references/research-gate.md)). When `git revert` undoes the change, no dependency or external fact changes, and it follows a repo pattern or reproduced cause, skip with `"research":{"size":"skip","reason":"<one sentence>"}`.
+3. Confirm verifier commands and inputs. For novel designs compare two disposable prototypes under the same rubric, inputs and verifier before choosing. Keep production edits for B.
+4. Order phases by dependency (data/contracts -> core behavior -> integration -> hardening), never by effort (PHASE-SPLIT-01).
+5. Run `crc plan init <slug>` (default `--phases 0` creates a single compact `000_plan.md`; pass `--phases N` only for multi-phase C3/C4 roadmaps). Keep plans concise — wiring table, goal, verifiers, optional inline Research & Done; never paste raw diffs or binaries into `devlog/`.
+
+```md
+# <Outcome>
+- Request / Class: <C2|C3|C4> | Scope: <paths> | Exclusions: <limits>
+- Done when: <observable result>, proved by `<command>` (exits <code> now)
+- Research: <inline ## Lanes/Sources/Alternatives/Decisions changed (record: 000_plan.md) | 001_research.md | skip reason>
+
+| File | Action | Change | Verifier |
+|---|---|---|---|
+
+| Guard / Error Path | Trigger | Proof |
+|---|---|---|
+
+Design documents to update: <paths, or none>
+```
+
+### A: audit
+
+For C2 check paths, callers and commands locally. For C3/C4 an independent read-only reviewer opens cited files, checks for missing callers and unreachable branches, and ends with `VERDICT: PASS | GO-WITH-FIXES (blockers=N) | FAIL`. Change the plan or rebut each blocker with a command result or `path:line`, then ask the same reviewer again (max 3 rounds; return to P if still failing; abort if review inflates scope). Before and after each round compare `git diff --shortstat --merge-base <base>` against the initial scope. Inspect growth and stop for replanning if unrelated work enters the diff. Missing mandatory review blocks advancement.
+
+### B: build
+
+Execute autonomously toward the audited outcome: subtract before adding, inline forwarding wrappers, migrate callers and delete legacy internal APIs in one wave, and report any material deviation. Commit each complete step locally.
+
+### C: check
+
+Run `crc lint --files` on edited code, apply [C-Gate](references/phase-check.md#c-gate) against the [Family Invariants](../dev/SKILL.md#family-invariants), and run planned checks fresh through `crc receipt test`. Render user-visible changes and inspect them. Trigger each error, fallback and guard path. Promote any 2x mistake via [cxc-correct](../correct/SKILL.md). Update named design documents.
+
+### D: done
+
+Record the conclusion, the changed files, the evidence, and what did not improve. This closes to IDLE.
+
+## Depth by class
+
+| Class | Plan | Audit | Check |
+|---|---|---|---|
+| C0 | None | None | Check consistency |
+| C1 | None | None | Focused check |
+| C2 | Short template | Local check | Integration or contract tests, build or typecheck and inspect changed UI |
+| C3 | Full if it spans sessions or contracts | Independent reviewer, always | Affected suites, contract documents |
+| C4 | Full | Independent reviewer, always | All relevant gates and negative tests, durable evidence |
+| C5 | Interview first, then reclassify | | |
 
 ## Work-Phase Loop (multi-pass tasks)
 
-A work-phase is an outcome slice; a PABCD phase is one letter. Perform a full P→A→B→C→D cycle per work-phase, close D to IDLE, then start next P. Never batch work-phases' B steps or close directly from B. A transition is not its artifact; real loops cannot skip phases. cxc-dev owns C0/C1 exceptions.
+A work phase is one result. Run a full cycle for each and close it before the next one starts. Never batch the builds of several work phases. PLAN-TRACK-01 (DEFAULT): mirror progress in the native update_plan tool when it exists. The plan file stays authoritative.
 
-Continuation, new units (LOOP-UNIT-CHAIN-01) and previous-D handoff (LOOP-CONTINUITY-01) follow cxc-loop. PLAN-TRACK-01 (DEFAULT): when available, mirror progress in native update_plan; the durable plan remains authoritative.
+## Read when it applies
 
-### Implementation-Unit Documents
-
-Before C2+ unit planning or multi-phase roadmaps, read [Implementation units](references/implementation-units.md) (DIFFLEVEL-ROADMAP-01, LEXICO-SPLIT-01, UNIT-RESIDENCE-01); cxc-loop owns docs-first entry.
-
-## PABCD Depth by Work Class
-
-cxc-dev owns class definitions and tie-breaks. PABCD depth per class:
-
-| Class | Plan (P) | Audit (A) | Build (B) | Check (C) | Record (D) |
-|---|---|---|---|---|---|
-| C0-C1 | None/inline | Optional | Direct fix | Smallest proof | cxc-dev: C0 exempt; C1 only in an existing owning unit |
-| C2 | Compact | Micro-audit | Implement + focused tests | Targeted gate | Summary |
-| C3 | Compact/full by persistence/risk | Required for public contract, architecture, persistence or cross-session risk; otherwise focused | Implement; reviewer when useful | Affected suites + contract docs consistency | Summary + evidence; durable if state must persist |
-| C4 | Full, mandatory | Independent reviewer required | Implement + independent verification | Full relevant gates | Durable risk/approval/evidence |
-| C5 | Interview/research first | — | — | — | Reclassify before implementation |
-
-## Delegation model — choosing a surface
-
-Before dispatch, read [Dispatch surfaces](references/dispatch-surfaces.md) for leaf/task isolation and grants, then [Delegation](references/delegation.md) for subagents. cxc-dev owns skill attachments and peer contact; explicit limits win.
-
-## Loop Engineering (§11)
-
-Repeated repairs, reviewer FAIL or archetype selection read [Loop engineering](references/loop-engineering.md) (LOOP-REPAIR-01, LOOP-DOOM-01, REVIEW-SYNTHESIS-01). Optimization/comparison/plateaus also read [Optimization](references/optimization.md). Composition, response projection and computation read [Native execution](../dev/references/native-execution.md).
-
-## Catalog Discovery routing
-
-Interview sub-modes and option discovery follow cxc-interview (INTERVIEW-CATALOG-01, CATALOG-DESIGN-FIRST-01); the option ontology is [Catalog schema](references/catalog-discovery.yaml).
-
-## Repository Root
-
-Resolve the actual target repository root before planning and resolve relative source/test paths against it; clarify an ambiguous root before proceeding.
+| When | Read |
+|---|---|
+| A command refuses, state is in another directory, or work is in a linked worktree | [Phase control](references/phase-control.md) |
+| The plan changes a contract, stored format, security boundary or module owner, or adds a field, enum value or enforcement | [Plan phase](references/phase-plan.md) |
+| A plan field is unclear, or the plan is for a host goal | [Plan output](references/plan-output.md) |
+| Two or more work phases, or naming plan documents | [Implementation units](references/implementation-units.md) |
+| C3 or C4 audit, or any FAIL | [Audit phase](references/phase-audit.md) |
+| Rendered output, conditional paths, or a document for a reader | [Check phase](references/phase-check.md) |
+| Before starting a subagent or a separate task | [Dispatch surfaces](references/dispatch-surfaces.md) |
+| Preparing a child packet | [Delegation](references/delegation.md) |
+| The same repair fails twice | [Loop engineering](references/loop-engineering.md) |
+| Improving a score | [Optimization](references/optimization.md) |
+| Dependent pull requests | [Stacked PRs](../dev/references/stacked-prs.md) |
+| Batching tool calls | [Native execution](../dev/references/native-execution.md) |

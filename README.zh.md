@@ -6,7 +6,7 @@
   <img src="https://img.shields.io/badge/runtime-Cursor-black" alt="Cursor runtime">
   <img src="https://img.shields.io/badge/runtime-ZCode-blue" alt="ZCode runtime">
   <img src="https://img.shields.io/badge/runtime-Claude_Code-orange" alt="Claude Code runtime">
-  <img src="https://img.shields.io/badge/skills-30-blue" alt="30 skills">
+  <img src="https://img.shields.io/badge/skills-23-blue" alt="23 skills">
   <img src="https://img.shields.io/badge/hooks-0-blue" alt="0 hooks">
   <img src="https://img.shields.io/badge/tests-2%2C996-lightgrey" alt="2,996 tests">
   <img src="https://img.shields.io/badge/upstream-codexclaw-red" alt="upstream codexclaw">

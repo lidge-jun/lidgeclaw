@@ -1,16 +1,10 @@
 # Shared skills
 
-The skills of codexclaw v0.3.0, shared by claudeclaw, cursorclaw and zclaw. They keep the codexclaw names. Tool names of
-other hosts are in [the host map](dev/references/host-map.md).
-
-## Shipped catalog
-
-The block below is machine-checked against every on-disk skill folder that contains
-`SKILL.md`. Keep it sorted; deprecated redirect folders remain listed because they
-still ship as compatibility surfaces.
+The 23 canonical skills of codexclaw, shared by claudeclaw, cursorclaw and zclaw. They keep the upstream frontmatter names. Tool names of other hosts are in [the host map](dev/references/host-map.md).
 
 <!-- skill-catalog:start -->
 - `ast-grep/`
+- `correct/`
 - `dev/`
 - `dev-architecture/`
 - `dev-backend/`
@@ -19,99 +13,46 @@ still ship as compatibility surfaces.
 - `dev-debugging/`
 - `dev-design/`
 - `dev-devops/`
-- `dev-diagram-viewer/`
-- `dev-frontend/`
-- `dev-scaffolding/`
 - `dev-security/`
 - `dev-testing/`
-- `dev-uiux-design/`
 - `dev-visualizer/`
-- `goalplan/`
 - `interview/`
 - `kwrite/`
 - `loop/`
-- `lunasearch/`
-- `orchestrate/`
 - `pabcd/`
 - `qa/`
 - `recall/`
 - `remote/`
 - `repo-map/`
 - `search/`
-- `skill-hub/`
 - `worktree-guardian/`
 <!-- skill-catalog:end -->
 
-## Skill set
+`plugins/cursorclaw/scripts/inventory.mjs` checks this list against the folders. Keep it sorted.
 
-- `dev/` — always-on universal dev discipline (work classifier C0-C5, modular limits,
-  pre-write search, verification gate, safety rules). The hub that routes to the
-  surface-specific routers below. `agents/openai.yaml` sets `allow_implicit_invocation: true`.
-  Its `references/reader-documents.md` owns reader-facing document structure (answer first,
-  evidence separated) for every report, explainer or visual document a dev skill delivers.
-- `dev-*` — surface routers, each activated by its description matching the change surface:
-  `dev-architecture`, `dev-backend`, `dev-code-reviewer`, `dev-data`, `dev-debugging`,
-  `dev-devops`, `dev-design`, `dev-scaffolding`, `dev-security`, `dev-testing`.
-  `dev-design` ships `allow_implicit_invocation: true` (implicit-visible, so anti-slop
-  design grammar reaches every UI-generating session; it merged dev-frontend and
-  dev-uiux-design on 2026-11-21, whose folders remain as non-implicit redirects); the rest ship
-  `agents/openai.yaml` with `allow_implicit_invocation: false`.
-- `dev-visualizer/` — visual documents, reports and diagrams: composes HTML/SVG
-  explainers, report documents with cover and contents pages, charts and
-  interactive models, then renders and verifies the delivered artifact (PDF included,
-  via `scripts/export-paged-report.mjs`). Reader-facing structure comes from
-  `dev/references/reader-documents.md`; report storyline, paragraph, exhibit and
-  page-design rules (REPORT-*) live in its `reference/` files. Ships
-  `allow_implicit_invocation: false`; activates by description match or explicit
-  `$cxc-dev-visualizer`. `dev-diagram-viewer/` is the deprecated redirect folder for
-  the previous name.
-- `pabcd/` — Codex-native PABCD workflow (Interview/Plan/Audit/Build/Check/Done) with
-  class-scaled depth. Folds in the structured-development discipline.
-- `interview/` — discoverable `cxc-interview` surface for persistent I-phase
-  contradiction discovery, question/answer recording, and readiness gating.
-- `orchestrate/` — discoverable `cxc-orchestrate (DEPRECATED -> cxc-pabcd)` surface for explicit IPABCD
-  phase control from chat plus the live agent-gated `crc orchestrate` terminal path.
-- `loop/` — discoverable `cxc-loop` surface for HOTL work-phase continuation.
-- `goalplan/` — discoverable `cxc-goalplan (DEPRECATED -> cxc-loop)` surface for durable criteria,
-  checkpoints, steering, and quality gates.
-- `search/` — discoverable `cxc-search` surface for external/current/public lookup
-  discipline; not memory or chat search. It also owns the former `ultraresearch`
-  multi-wave research protocol; no separate `ultraresearch/` folder ships.
-- `recall/` — discoverable `cxc-recall` surface for read-only past-session chat and
-  memory search over `~/.codex` before asking the user to repeat context.
-- `qa/` — discoverable `cxc-qa` manual surface-driving QA gate for web, GUI, TUI,
-  CLI, and HTTP API scenarios, with captured evidence and teardown receipts.
-- `repo-map/` — discoverable `cxc-repo-map` one-shot tree-sitter + PageRank map for
-  unfamiliar repository structure and symbol orientation before deep search.
-- `kwrite/` — discoverable `cxc-kwrite` surface for Korean prose polishing (윤문):
-  AI-tell removal, register consistency, rhythm, meaning-exact revision of existing
-  Korean text. On-demand: `agents/openai.yaml` sets `allow_implicit_invocation: false`;
-  it activates by description match or explicit `$cxc-kwrite`.
-- `remote/` — discoverable `cxc-remote` surface for messenger-bridge onboarding:
-  agent-run Telegram/Discord connection ladder (serve -> token -> agent -> pair ->
-  smoke) plus setup troubleshooting. On-demand like the `dev-*` routers:
-  `agents/openai.yaml` sets `allow_implicit_invocation: false`; it activates by
-  description match or explicit `$cxc-remote`.
-- `ast-grep/` — discoverable `cxc-ast-grep` surface for optional AST-aware structural
-  search/codemods, with `rg` first for ordinary text search.
-- `skill-hub/` — discoverable `cxc-skill-hub (DEPRECATED -> cxc-dev)` catalog for choosing the right
-  on-demand skill.
-- `lunasearch/` — discoverable `cxc-lunasearch` lane for cheap parallel public-web
-  discovery that hands proof back to `cxc-search`.
-- `worktree-guardian/` — discoverable `cxc-worktree-guardian` surface for Codex-app
-  managed-worktree safety: three namespaces (branch/worktree/thread), adopt-in-place
-  renaming and the never-list.
-  On-demand (`allow_implicit_invocation: false`; the pinned implicit set in
-  `test/manifest-policy.test.mjs` S3 stays untouched).
+| Need | Skill |
+|---|---|
+| Code, tests, reviews, pull requests | `dev`, which names the `dev-*` skill for each kind of change |
+| Promote repeated mistakes into lints/fixtures | `correct` |
+| Plan and check one substantial change | `pabcd` |
+| Continue until the work is proven done | `loop` |
+| Clarify requirements | `interview` |
+| Web and current facts | `search` (includes parallel discovery) |
+| Earlier sessions | `recall` |
+| Drive a finished UI, CLI or API by hand | `qa` |
+| Diagrams, reports, PDF | `dev-visualizer` |
+| Code structure | `repo-map` for an overview, `ast-grep` for syntax-aware search and edits |
+| Korean prose | `kwrite` |
+| Telegram and Discord | `remote` |
+| Codex app worktrees | `worktree-guardian` |
 
-## Conventions
+## Implicit vs on-demand
 
-- Frontmatter: `name` + a trigger-rich "MUST USE" `description` + `metadata.short-description`.
-- Progressive disclosure via `references/`; supporting `scripts/`, `examples/`, and `assets/`
-  travel with their skill.
-- Content is project-agnostic Codex-native: no external orchestrator server, no
-  host-specific identity paths, and repo root is resolved via `pwd`/AGENTS.md rather
-  than any fixed location. The live `crc orchestrate` CLI is a local component path
-  over codexclaw file state, not a server runtime.
+`dev`, `dev-design`, `loop`, `pabcd` and `recall` allow implicit use in `agents/openai.yaml`. The others (including `interview`, `search`, and `correct`) run when mentioned or routed by another skill.
 
-See `devlog/_plan/` for the conversion sequence and the per-skill conversion delta.
+## Writing rules
+
+- Frontmatter has `name`, `description` (job, exclusion, trigger words) and `metadata`.
+- `SKILL.md` handles the common case alone (`<= 7,900B`). A reference has one stated condition for reading it.
+- Each rule has one home. `dev/references/skill-ownership.md` lists the owners.
+- `node plugins/cursorclaw/scripts/check-prompt-architecture.mjs` checks sizes, links and rule IDs.

@@ -80,7 +80,10 @@ test("inventory lists every shipped skill script exactly once", () => {
 
   const { dir, plugin } = scratch();
   try {
-    const nested = join(plugin, "skills", "dev-devops", "scripts", "nested");
+    const devops = join(plugin, "skills", "dev-devops");
+    rmSync(devops, { recursive: true, force: true });
+    cpSync(realpathSync(join(pluginRoot, "skills", "dev-devops")), devops, { recursive: true });
+    const nested = join(devops, "scripts", "nested");
     mkdirSync(nested, { recursive: true });
     writeFileSync(join(nested, "new.mjs"), "export {};\n");
     assert.ok(collectScripts(plugin).includes("skills/dev-devops/scripts/nested/new.mjs"));

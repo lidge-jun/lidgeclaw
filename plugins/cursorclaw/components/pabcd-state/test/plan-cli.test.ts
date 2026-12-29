@@ -20,7 +20,12 @@ test("plan-cli parse: init requires slug; --phases bounds enforced; slug normali
   assert.equal((parsePlanCliArgs([], "/tmp") as { verb: string }).verb, "help");
   assert.match((parsePlanCliArgs(["nope"], "/tmp") as { error: string }).error, /unknown plan verb/);
   assert.match((parsePlanCliArgs(["init"], "/tmp") as { error: string }).error, /requires a <slug>/);
-  assert.match((parsePlanCliArgs(["init", "x", "--phases", "0"], "/tmp") as { error: string }).error, /1-9/);
+  assert.match((parsePlanCliArgs(["init", "x", "--phases", "-1"], "/tmp") as { error: string }).error, /0-9/);
+  assert.match((parsePlanCliArgs(["init", "x", "--phases", "10"], "/tmp") as { error: string }).error, /0-9/);
+  const compact = parsePlanCliArgs(["init", "small-fix"], "/tmp");
+  assert.ok(!("error" in compact));
+  assert.equal(compact.phases, 0);
+  assert.equal(compact.research, "inline");
   const ok = parsePlanCliArgs(["init", "My Big Feature!", "--phases", "3"], "/tmp");
   const named = parsePlanCliArgs(["init", "--slug", "demo", "--date", "260102"], "/tmp") as { slug: string; date: string };
   assert.deepEqual([named.slug, named.date], ["demo", "260102"]);
@@ -30,9 +35,13 @@ test("plan-cli parse: init requires slug; --phases bounds enforced; slug normali
   assert.equal(ok.phases, 3);
 });
 
-test("plan-cli init: scaffolds 000 + N decade stubs with DIFFLEVEL header; refuses overwrite", () => {
+test("plan-cli init: defaults to compact 000_plan.md; --phases N scaffolds decade docs; refuses overwrite", () => {
   const cwd = freshCwd();
   try {
+    const single = parsePlanCliArgs(["init", "compact-demo", "--cwd", cwd], cwd);
+    assert.ok(!("error" in single));
+    assert.equal(runPlanCli(single).code, 0);
+    assert.deepEqual(readdirSync(join(cwd, "devlog", "_plan", `${yymmdd()}_compact-demo`)).sort(), ["000_plan.md"]);
     const args = parsePlanCliArgs(["init", "gate-demo", "--phases", "2", "--cwd", cwd], cwd);
     assert.ok(!("error" in args));
     const r = runPlanCli(args);
@@ -41,7 +50,7 @@ test("plan-cli init: scaffolds 000 + N decade stubs with DIFFLEVEL header; refus
     assert.ok(existsSync(unit));
     const files = readdirSync(unit).sort();
     assert.deepEqual(files, ["000_plan.md", "010_phase1.md", "020_phase2.md"]);
-    assert.match(readFileSync(join(unit, "010_phase1.md"), "utf8"), /DIFFLEVEL-ROADMAP-01/);
+    assert.match(readFileSync(join(unit, "010_phase1.md"), "utf8"), /Compact PABCD plan/);
     // second run refuses
     const again = runPlanCli(args);
     assert.equal(again.code, 1);

@@ -1,8 +1,6 @@
 # Node.js / tsx / Bun / Deno Debugging
 
-Covers Node 18+, tsx, ts-node, Bun, Deno. Phase 0 detection, launch recipes,
-inspector protocol, the tsx source-map silent-failure, and cleanup.
-Lineage: lazycodex `runtimes/node.md`, adapted for codexclaw.
+Check the script actually loaded in the inspector before trusting a breakpoint. Match its PID and source map to the failing run.
 
 ## Framework-Level References (js/)
 
@@ -12,8 +10,8 @@ Framework-specific depth lives in `js/`:
 | File | When |
 | --- | --- |
 | `js/nextjs-react.md` | Next.js 16 / React 19: server-vs-client attach split, DevTools MCP, hydration workflow, RSC silent failures |
-| `js/vite-vitest.md` | Vite 8 / Vitest 4: forwardConsole, plugin/transform debug, HMR failures, build-time silent failures |
-| `js/node-backend.md` | Express 5 / Fastify 5 / NestJS 11: router debug namespaces, lifecycle hooks, DI errors, AsyncLocalStorage loss |
+| `js/vite-vitest.md` | Vite 8 / Vitest 4 and 5: forwardConsole, plugin/transform debug, HMR failures, build-time silent failures |
+| `js/node-backend.md` | Express 5 / Fastify 5 / NestJS: router debug namespaces, lifecycle hooks, DI errors, AsyncLocalStorage loss |
 
 ## Phase 0 — Environment Detection
 
@@ -33,8 +31,8 @@ lsof -iTCP:9229 -sTCP:LISTEN -nP 2>/dev/null
 ## tsx + `node inspect` Silent-Failure
 
 tsx transpiles on the fly with inline source maps. V8 Inspector registers the
-`.ts` path, but `node inspect` CLI breakpoints (`sb('file.ts', N)`) show
-"pending" and **never fire**. The breakpoint list displays them — you think
+`.ts` path, but `node inspect` CLI breakpoints (`sb('file.ts', N)`) can stay
+"pending" without firing. The breakpoint list displays them — you think
 they are set; they are not.
 
 Reliable workarounds: (1) insert a JS break statement (`debugger` keyword) in
@@ -109,10 +107,10 @@ exec('process.cwd()')
 
 ## Cleanup
 
+Detach and stop only processes started for this run. Restore prior flags and remove only your probes and generated artifacts.
+
 ```bash
 # revert any debug logging lines from modified files
 git diff | grep -E 'console\.log.*DEBUG'
-pkill -f 'node --inspect' || true
-pkill -f 'bun --inspect' || true
 lsof -iTCP:9229 -sTCP:LISTEN -nP 2>/dev/null
 ```

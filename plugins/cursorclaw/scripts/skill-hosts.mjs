@@ -109,7 +109,7 @@ export function checkSkillText(repoRoot = REPO_ROOT) {
     if (!where.endsWith("/host-map.md") && CODEX_ONLY.test(text) && !text.includes("host-map.md")) {
       violations.push(where + " names a Codex-only tool without a link to dev/references/host-map.md");
     }
-    const other = /(?<![\w$.!-])cxc (?:orchestrate|loop|goalplan|session|scan|receipt|freeze|metric|plan|bg|map|chat|memory|skill|subagents|doctor)\b/.exec(text);
+    const other = /(?<![\w$.!-])cxc (?:orchestrate|loop|goalplan|session|scan|receipt|freeze|metric|plan|bg|map|chat|memory|skill|subagents|doctor|lint|correct|pr-wait)\b/.exec(text);
     if (other) violations.push(where + " names the Codex CLI instead of crc: " + other[0]);
   }
   return { ok: violations.length === 0, violations };

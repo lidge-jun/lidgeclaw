@@ -1,6 +1,6 @@
-import { existsSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const PAPER_SIZES = new Set(["A4", "Letter"]);
 const VALUE_KINDS = new Set(["date", "number", "currency", "unit"]);
@@ -512,7 +512,6 @@ function runCli() {
   process.stdout.write(result.html);
 }
 
-// Hosts reach this file through a symlinked skill folder, so compare real paths.
 if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     runCli();

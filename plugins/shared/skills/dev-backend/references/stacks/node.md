@@ -1,22 +1,10 @@
 # Node.js / TypeScript Backend
 
-Stack-specific rules for Node.js backend projects.
-Extends core rules with Express/Fastify patterns, Zod validation, ESM, and Node-specific gotchas.
-
----
+Check `node --version` and `npm ls --depth=0` against CI. Exercise the built entry point to catch imports hidden by a TS loader.
 
 ## Framework Selection
 
-| Framework | Best For                         | Performance |
-| --------- | -------------------------------- | ----------- |
-| Express   | Existing projects, ecosystem     | Good        |
-| Fastify   | New projects, performance focus  | Excellent   |
-| NestJS    | Enterprise, complex DI           | Good        |
-| Hono      | Edge/serverless, small footprint | Excellent   |
-
-Default: **Fastify** for new projects, **Express** for existing.
-
----
+Keep the existing router. For a new API choose by plugin requirements (Fastify), middleware compatibility (Express), dependency injection (NestJS) or Web API portability (Hono). Benchmark the actual route before claiming a speedup.
 
 ## Project Setup
 
@@ -45,7 +33,7 @@ npm install -D typescript @types/node tsx
 
 ## ES Module Rules
 
-- `import`/`export` only. **No `require()`** in 2026.
+- Use `import`/`export` in new projects. Follow an existing CommonJS repository's module system.
 - `"type": "module"` in `package.json`
 - File extensions in imports: `import { foo } from './foo.js'`
 
@@ -57,7 +45,7 @@ npm install -D typescript @types/node tsx
 import { z } from 'zod';
 
 const CreateUserSchema = z.object({
-  email: z.string().email().max(255),
+  email: z.email().max(255), // Zod 3: z.string().email()
   name: z.string().min(1).max(100).trim(),
   age: z.number().int().positive().optional(),
 });
@@ -103,6 +91,7 @@ app.use((err, req, res, next) => {
   res.status(500).json({
     success: false,
     error: { code: 'INTERNAL_ERROR', message: 'Internal server error' },
+    meta: { requestId: req.id }
   });
 });
 ```
@@ -146,7 +135,7 @@ app.use((req, res, next) => {
 ## Testing
 
 ```bash
-# Vitest (50% faster than Jest, ESM-native)
+# Vitest runs ESM and TypeScript without extra setup
 npm install -D vitest @vitest/coverage-v8
 
 # Run
@@ -154,7 +143,7 @@ npx vitest run
 npx vitest run --coverage
 ```
 
-Testing: see dev-testing §1.2 for ratio guidance (Trophy for web/API, Pyramid for libraries).
+Testing: see `dev-testing` `references/test-strategy.md` §1.2 for ratio guidance (Trophy for web/API, Pyramid for libraries).
 
 ---
 

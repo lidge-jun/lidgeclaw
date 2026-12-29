@@ -1,7 +1,7 @@
-# Visualizer maintenance: cursorclaw first, Aside follows
+# Visualizer maintenance: codexclaw first, Aside follows
 
 Shared behavior is maintained in
-[cursorclaw's dev-visualizer](https://github.com/lidge-jun/codexclaw/tree/dev/plugins/cursorclaw/skills/dev-visualizer).
+[codexclaw's dev-visualizer](https://github.com/lidge-jun/codexclaw/tree/dev/plugins/codexclaw/skills/dev-visualizer).
 [aside-visualizer](https://github.com/lidge-jun/aside-visualizer) consumes selected,
 verified changes and owns its Aside adapters. This is the maintenance direction,
 not a claim about which project historically originated every part of the skill.
@@ -11,7 +11,7 @@ not a claim about which project historically originated every part of the skill.
 1. Map the Aside issue's acceptance criteria to shared behavior and host-specific
    adaptations. Reuse the existing report model, exporter and checks; do not build
    a second evidence or quality-gate engine.
-2. Fix shared behavior in cursorclaw and verify the exact changed revision. Record
+2. Fix shared behavior in codexclaw and verify the exact changed revision. Record
    the upstream commit/PR and check results. Distinguish a work branch, merged
    `dev`, merged `main`, a published release, and the actually loaded consumer version.
 3. Port the verified changes into Aside. Preserve its bundled reader references,
@@ -29,7 +29,7 @@ not a claim about which project historically originated every part of the skill.
 
 Track four states separately: implemented, documented-only, intentionally
 different, and pending. The downstream README owns the issue-to-port ledger;
-cursorclaw records shared changes and their proof rather than maintaining a second
+codexclaw records shared changes and their proof rather than maintaining a second
 Aside backlog. A checksum or version receipt records provenance, not semantic
 correctness. Unexecuted required checks never count as passed checks.
 
@@ -39,7 +39,7 @@ loop. Artifact requests retain VIZ-SCOPE-01 and proportionate assurance profiles
 
 ## Historical boundary before the 2026-09-22 fixes
 
-At cursorclaw `main` 1914fb679b2f625989be5af2322eec8a749663d4 and `dev`
+At codexclaw `main` 1914fb679b2f625989be5af2322eec8a749663d4 and `dev`
 d9d8a086a1da586008d88c8c9328b781f43e4ca0, the visualizer sources were identical.
 The report model, research handoff and standalone receipt gate existed, but the
 exporter still ignored NOT RUN. The pipeline described an unshipped Playwright/font

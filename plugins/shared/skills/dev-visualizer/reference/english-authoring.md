@@ -38,8 +38,8 @@ Keep the denominator and qualification visible beside each displayed value. Do n
 From the repository root, produce an A4 Korean fixture and a Letter English fixture with no network access:
 
 ```sh
-node plugins/cursorclaw/skills/dev-visualizer/scripts/report-locale.mjs plugins/cursorclaw/skills/dev-visualizer/assets/report-examples/decision-ko.json > /tmp/report-locale-decision-ko-a4.html
-node plugins/cursorclaw/skills/dev-visualizer/scripts/report-locale.mjs plugins/cursorclaw/skills/dev-visualizer/assets/report-examples/reference-en.json > /tmp/report-locale-reference-en-letter.html
+node plugins/codexclaw/skills/dev-visualizer/scripts/report-locale.mjs plugins/codexclaw/skills/dev-visualizer/assets/report-examples/decision-ko.json > /tmp/report-locale-decision-ko-a4.html
+node plugins/codexclaw/skills/dev-visualizer/scripts/report-locale.mjs plugins/codexclaw/skills/dev-visualizer/assets/report-examples/reference-en.json > /tmp/report-locale-reference-en-letter.html
 ```
 
 The CLI reads frozen JSON, validates the example and locale config, escapes all prose into inert HTML text, and writes static HTML to standard output. It does not open a browser, fetch resources, or certify semantic review. Use the repository exporter and its explicit `--paper-size` option for the later PDF smoke.

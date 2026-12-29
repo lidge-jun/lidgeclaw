@@ -16,7 +16,7 @@ import { delimiter, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const ROOT_BIN = resolve(here, "..", "..", "..", "bin", "codexclaw.mjs");
+const ROOT_BIN = resolve(here, "..", "..", "..", "bin", "cursorclaw.mjs");
 const PAYLOAD_BIN = resolve(here, "..", "bin", "cursorclaw.mjs");
 const posix = process.platform !== "win32";
 const S = ["--session", "cli"];
@@ -121,6 +121,9 @@ const CASES = [
   ["bg drain", [...S, "--adopt"], { mutates: true }],
   ["gui", [], { rootOnly: true }],
   ["map", ["."], { rootOnly: true, unknown: false }],
+  ["lint", ["--check"]],
+  ["correct", ["--check"]],
+  ["pr-wait", ["123"]],
 ];
 
 let base;
@@ -237,7 +240,7 @@ function run(entry, args, root, options) {
 
 test("every verb of both dispatchers has a row", async () => {
   const { COMMAND_TABLE } = await import(pathToFileURL(PAYLOAD_BIN).href);
-  const rootVerbs = [...readFileSync(ROOT_BIN, "utf8").matchAll(/^ {2}case "([a-z]+)":/gm)].map((m) => m[1]);
+  const rootVerbs = [...readFileSync(ROOT_BIN, "utf8").matchAll(/^ {2}case "([a-z][a-z-]*)":/gm)].map((m) => m[1]);
   const covered = new Set(CASES.map(([verb]) => verb.split(" ")[0]));
   const missing = [...new Set([...Object.keys(COMMAND_TABLE), ...rootVerbs])].filter((v) => !covered.has(v) && v !== "help" && v !== "version");
   assert.deepEqual(missing, []);

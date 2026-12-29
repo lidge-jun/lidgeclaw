@@ -1,27 +1,33 @@
 #!/usr/bin/env node
 // ui-lint.mjs — executable checks for the dev-design ban list. Zero dependencies (Node 22+).
 //
-//   node ui-lint.mjs <file|dir|url>... [--render] [--json]
+//   node ui-lint.mjs <file|dir|url>... [--app] [--render] [--json]
 //
-// Static mode reads .html .htm .css .jsx .tsx .vue .svelte text. --render opens .html files
-// (and http(s) URLs) in Chrome through playwright-core when it can be imported; when it
-// cannot, the render pass prints NOT_RUN and the exit code is 3. An unrun check is never a
-// pass. Every finding id is a rule defined in ../references (see scripts/README.md).
+// --app adds the color rules of working screens. A page with role="grid", role="treegrid" or
+// data-density="compact|tool" gets them without it.
+// Static mode reads .html .htm .css .jsx .tsx .vue .svelte text and the HTML a URL serves.
+// --render also opens .html files and URLs in a browser: through playwright-core when it can be
+// imported, otherwise an installed Chrome, Edge or Chromium. What could not be rendered is printed
+// as NOT_RUN and the exit code is 3. Finding ids are rules in ../references.
 // Exit: 0 clean, 1 any FAIL, 2 WARN only, 3 could not run.
 
-import { readFileSync, readdirSync, realpathSync, statSync, existsSync } from "node:fs";
-import { join, extname, resolve, relative } from "node:path";
+import { createServer } from "node:http";
+import { realpathSync, readFileSync, readdirSync, statSync, existsSync } from "node:fs";
+import { join, dirname, extname, resolve, relative, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseCss, inlineStyleRules, colorIn, isChromatic, hue, lineAt, emit, parseColor, contrast, keyframesIn } from "./lint-core.mjs";
+import { launchInstalled } from "./browser.mjs";
+import { adopt, cssRules, linkedCss, lintSourceStructure, lintStructure, snapshot, textOf } from "./page-model.mjs";
 
 const EXT = new Set([".html", ".htm", ".css", ".jsx", ".tsx", ".vue", ".svelte"]);
 const BUTTONISH = /(^|[\s>+~,(])(button|\.btn[\w-]*|\.button[\w-]*|\.cta[\w-]*|\[role=["']?button["']?\]|input\[type=["']?(submit|button)["']?\]|a\.(btn|button|cta)[\w-]*)(?=$|[\s.:#[>+~,)])/i;
 const CARDISH = /\.(card|panel|tile|callout|note|alert|notice|box|feature)[\w-]*/i;
 const SIDE_EXEMPT = /(^|[\s>+~,])(hr|td|th|tr|thead|tbody|table|caption)\b|:focus|:focus-visible|:focus-within|\[role=["']?tab["']?\]|\.tab\b|\.tabs?[\w-]*|::?(selection|marker|placeholder|-webkit-scrollbar)|\bcaret\b|\.gutter|\[data-gutter\]|\.divider|\.separator|\.rule\b/i;
 const SEMANTIC_TOKEN = /(success|error|danger|warn|warning|info|ok|critical|positive|negative|chart|series|data|focus|ring|link|status|syntax|code|diff|added|removed|insert|delete|ins|del)/i;
+const TOOL_MARK = /role=["'](grid|treegrid)["']|data-density=["'](compact|tool)["']/i; // a working screen
 const TW_HUES = "red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose";
 
-function walkFiles(p, out) {
+export function walkFiles(p, out) {
   const st = statSync(p);
   if (st.isDirectory()) {
     for (const n of readdirSync(p)) if (!n.startsWith(".") && n !== "node_modules") walkFiles(join(p, n), out);
@@ -66,11 +72,15 @@ function oklch(c) {
 }
 function colorKey(c) { return c ? `${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)}` : ""; }
 
-export function lintStatic(file, text) {
+/** linked: stylesheets the page loads, as {file, text}. They give context and are not linted here.
+ *  null: they could not be read, so the checks that depend on style are left to the render.
+ *  app: a working screen, where controls are neutral. On other pages color may cover areas and actions. */
+export function lintStatic(file, text, linked = [], { app = false } = {}) {
   const findings = [];
   const add = (level, id, line, message) => findings.push({ level, id, file, line, message });
   const ext = extname(file).toLowerCase();
   const isMarkup = ext !== ".css";
+  const isTool = app || TOOL_MARK.test(text);
   // collect css
   let rules = [];
   if (ext === ".css") rules = parseCss(text, 0, text);
@@ -99,21 +109,21 @@ export function lintStatic(file, text) {
         const rounded = px(d["border-radius"]) > 0 || /pill|chip|card/.test(sel);
         const boxy = vertical || rounded || isChromatic(me.c) && me.w >= 3 && (d.background || d["background-color"] || d.padding);
         if ((thicker && boxy && (vertical || me.w >= 3)) || colorOnly) {
-          add("FAIL", "FE-SIDE-ACCENT-01", r.line, `one-sided ${colorOnly ? "color-only " : ""}${s} edge (${me.w}px${me.c ? ", " + (isChromatic(me.c) ? "chromatic" : "neutral") : ""}) on \`${sel.slice(0, 60)}\`; use a full perimeter or a neutral surface step`);
+          add("WARN", "FE-SIDE-ACCENT-01", r.line, `one-sided ${colorOnly ? "color-only " : ""}${s} edge (${me.w}px${me.c ? ", " + (isChromatic(me.c) ? "chromatic" : "neutral") : ""}) on \`${sel.slice(0, 60)}\`; use a full perimeter or a neutral surface step`);
           break;
         }
       }
       const sh = d["box-shadow"] || "";
       const insetM = sh.match(/inset\s+(-?\d+(?:\.\d+)?)(?:px)?\s+(-?\d+(?:\.\d+)?)(?:px)?\s+0(?:px)?\b/);
       if (insetM && ((Math.abs(+insetM[1]) >= 2 && +insetM[2] === 0) || (Math.abs(+insetM[2]) >= 3 && +insetM[1] === 0 && px(d["border-radius"]) > 0)))
-        add("FAIL", "FE-SIDE-ACCENT-01", r.line, `one-sided inset box-shadow rail on \`${sel.slice(0, 60)}\``);
+        add("WARN", "FE-SIDE-ACCENT-01", r.line, `one-sided inset box-shadow rail on \`${sel.slice(0, 60)}\``);
       if (/::?(before|after)/.test(sel) && /absolute|fixed/.test(d.position || "")) {
         const w = px(d.width), h = px(d.height);
         const bg = colorIn(d.background || d["background-color"] || "", tokens) || (/gradient/.test(d.background || "") ? { r: 1, g: 0, b: 0, a: 1 } : null);
         const tall = /100%|^0$/.test(d.height || "") || (d.top != null && d.bottom != null);
         const wide = /100%/.test(d.width || "") || (d.left != null && d.right != null);
         if (bg && ((w >= 2 && w <= 8 && tall) || (h >= 2 && h <= 8 && wide && px(d["border-radius"]) === 0 && /card|callout|note|pill|chip|panel|tile/.test(sel))))
-          add("FAIL", "FE-SIDE-ACCENT-01", r.line, `positioned pseudo-element rail on \`${sel.slice(0, 60)}\``);
+          add("WARN", "FE-SIDE-ACCENT-01", r.line, `positioned pseudo-element rail on \`${sel.slice(0, 60)}\``);
       }
     }
     // FE-COLOR-RESTRAINT-01: chromatic fills on buttons
@@ -124,17 +134,17 @@ export function lintStatic(file, text) {
       if (isChromatic(c)) {
         const fam = Math.round(hue(c) / 40) % 9;
         if (!buttonHues.has(fam)) buttonHues.set(fam, r);
-        if (!optIn) add("FAIL", "FE-COLOR-RESTRAINT-01", r.line, `chromatic button fill on \`${sel.slice(0, 60)}\`; primary is ink, others neutral (opt in with a /* brand-primary: <reason> */ comment or data-brand-primary when the brief names a brand-colored action or the design record gives the color one meaning)`);
+        if (isTool && !optIn) add("FAIL", "FE-COLOR-RESTRAINT-01", r.line, `chromatic button fill on \`${sel.slice(0, 60)}\`; primary is ink, others neutral (opt in with a /* brand-primary: <reason> */ comment or data-brand-primary when the brief names a brand-colored action or the design record gives the color one meaning)`);
       }
       if (grad) add("WARN", "FE-GRADIENT-02", r.line, `gradient fill on button-like \`${sel.slice(0, 60)}\``);
       const lab = colorIn(d.color || "", tokens);
-      if (isChromatic(lab) && !optIn && !/link/.test(sel)) add("WARN", "FE-COLOR-RESTRAINT-01", r.line, `chromatic label color on button-like \`${sel.slice(0, 60)}\``);
+      if (isTool && isChromatic(lab) && !optIn && !/link/.test(sel)) add("WARN", "FE-COLOR-RESTRAINT-01", r.line, `chromatic label color on button-like \`${sel.slice(0, 60)}\``);
     } else if (CARDISH.test(sel) && /gradient/.test(fill) && !/radial-gradient\([^)]*transparent/.test(fill)) {
       add("WARN", "FE-GRADIENT-02", r.line, `gradient fill on opaque functional surface \`${sel.slice(0, 60)}\``);
     }
     // FE-GRADIENT-TEXT-01
     if (/text/.test(d["background-clip"] || "") || /text/.test(d["-webkit-background-clip"] || ""))
-      add("FAIL", "FE-GRADIENT-TEXT-01", r.line, `gradient text (background-clip: text) on \`${sel.slice(0, 60)}\``);
+      add("WARN", "FE-GRADIENT-TEXT-01", r.line, `gradient text (background-clip: text) on \`${sel.slice(0, 60)}\``);
     // FE-AI-TELL-01 (motion.md: never transition all)
     if (/(^|,|\s)all(\s|$|,)/.test(d.transition || "") || /^all$/.test((d["transition-property"] || "").trim()))
       add("WARN", "FE-AI-TELL-01", r.line, `\`transition: all\` on \`${sel.slice(0, 60)}\`; enumerate properties`);
@@ -142,7 +152,7 @@ export function lintStatic(file, text) {
     if ((/radial-gradient/.test(fill) && /blur\(\s*([4-9]\d|\d{3,})px/.test(d.filter || "")) || /\.(orb|blob|bokeh)[\w-]*/i.test(sel) && /blur|radial-gradient/.test(r.body))
       add("WARN", "FE-SLOP-CONSENSUS-01", r.line, `decorative orb/bokeh blob on \`${sel.slice(0, 60)}\``);
   }
-  if (optIn && buttonHues.size > 1) {
+  if (isTool && optIn && buttonHues.size > 1) {
     const second = [...buttonHues.values()][1];
     add("FAIL", "FE-COLOR-RESTRAINT-01", second.line, `${buttonHues.size} hue families on buttons; a brand-primary opt-in allows exactly one`);
   }
@@ -153,10 +163,9 @@ export function lintStatic(file, text) {
     const c = colorIn(v, tokens);
     if (isChromatic(c)) { const f = Math.round(hue(c) / 40) % 9; if (!fams.has(f)) fams.set(f, k); }
   }
-  if (fams.size > 1) add("WARN", "FE-COLOR-RESTRAINT-01", 1, `${fams.size} non-semantic accent hue families in tokens (${[...fams.values()].join(", ")}); budget is one`);
+  if (isTool && fams.size > 1) add("WARN", "FE-COLOR-RESTRAINT-01", 1, `${fams.size} non-semantic accent hue families in tokens (${[...fams.values()].join(", ")}); budget is one`);
 
   // FE-NEUTRAL-RAMP-01: warm (stone/greige) neutrals in a work tool
-  const isTool = /<table\b|role=["'](grid|table|treegrid)["']|data-density=["'](compact|tool)["']/i.test(text);
   if (isTool) {
     const warm = [];
     for (const [k, v] of Object.entries(tokens)) {
@@ -176,25 +185,19 @@ export function lintStatic(file, text) {
       const isTab = /role=["']tab/.test(before) || cls.some((c) => /^tab/.test(c));
       const side = cls.find((c) => /^border-(l|r|s|e)-(\d+|\[\d+px\])$/.test(c) && parseInt(c.match(/\d+/)[0]) >= 2);
       const sideTop = cls.find((c) => /^border-t-(\d+|\[\d+px\])$/.test(c) && parseInt(c.match(/\d+/)[0]) >= 3) && cls.some((c) => /^rounded/.test(c));
-      if ((side || sideTop) && !isTab && !/^(td|th|tr|hr|table)$/.test(elTag)) add("FAIL", "FE-SIDE-ACCENT-01", line, `one-sided border utility \`${side || "border-t-*"}\` on <${elTag}>`);
+      if ((side || sideTop) && !isTab && !/^(td|th|tr|hr|table)$/.test(elTag)) add("WARN", "FE-SIDE-ACCENT-01", line, `one-sided border utility \`${side || "border-t-*"}\` on <${elTag}>`);
       const btn = elTag === "button" || cls.some((c) => /^(btn|button|cta)/.test(c)) || /role=["']button/.test(before);
       const hueBg = cls.find((c) => new RegExp(`^(hover:)?bg-(${TW_HUES})-\\d{2,3}$`).test(c));
-      if (btn && hueBg && !hueBg.startsWith("hover:") && !optIn) add("FAIL", "FE-COLOR-RESTRAINT-01", line, `chromatic button fill \`${hueBg}\` on <${elTag}>`);
+      if (isTool && btn && hueBg && !hueBg.startsWith("hover:") && !optIn) add("FAIL", "FE-COLOR-RESTRAINT-01", line, `chromatic button fill \`${hueBg}\` on <${elTag}>`);
       if (btn && cls.some((c) => /^bg-gradient-|^bg-linear-/.test(c))) add("WARN", "FE-GRADIENT-02", line, `gradient fill utility on button <${elTag}>`);
-      if (cls.includes("bg-clip-text")) add("FAIL", "FE-GRADIENT-TEXT-01", line, "gradient text utility `bg-clip-text`");
+      if (cls.includes("bg-clip-text")) add("WARN", "FE-GRADIENT-TEXT-01", line, "gradient text utility `bg-clip-text`");
       if (cls.includes("transition-all")) add("WARN", "FE-AI-TELL-01", line, "`transition-all` utility; enumerate properties");
     });
     // emoji as icons inside controls and headings
-    const EMO = /\p{Extended_Pictographic}/u;
+    const EMO = /\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F/u; // ©, ↗ and ✓ are text
     tag(/<(button|a|h[1-6]|li|nav|label)\b[^>]*>([\s\S]{0,200}?)<\/\1>/gi, (m) => {
       const inner = m[2].replace(/<[^>]+>/g, "").trim();
-      if (EMO.test(inner) && !/[✓✔✗✕×→←↑↓]/u.test(inner.match(EMO)[0])) add("FAIL", "FE-AI-TELL-01", lineAt(text, m.index), `emoji used as an icon in <${m[1].toLowerCase()}>: "${inner.slice(0, 40)}"`);
-    });
-    // eyebrow above the H1
-    tag(/<(p|span|div|small)\b([^>]*)>([^<]{1,60})<\/\1>\s*(?:<[^h>][^>]*>\s*)*<h1\b/gi, (m) => {
-      const attrs = m[2];
-      if (/eyebrow|kicker|overline|uppercase|tracking-|letter-spacing|text-transform:\s*uppercase/i.test(attrs) || (m[3] === m[3].toUpperCase() && /[A-Z]{3}/.test(m[3])))
-        add("WARN", "FE-SLOP-CONSENSUS-01", lineAt(text, m.index), `eyebrow label above the H1 ("${m[3].trim().slice(0, 40)}")`);
+      if (EMO.test(inner)) add("WARN", "FE-AI-TELL-01", lineAt(text, m.index), `emoji used as an icon in <${m[1].toLowerCase()}>: "${inner.slice(0, 40)}"`);
     });
     // nested cards
     const open = [];
@@ -206,9 +209,10 @@ export function lintStatic(file, text) {
       open.push({ tag: m[2].toLowerCase(), card });
     });
   }
+  if (isMarkup && linked) lintSourceStructure(text, ext, rules, cssRules(linked), add);
   scrollChecks(text, rules, isMarkup, add);
   const tells = new Set(findings.filter((f) => f.level !== "INFO").map((f) => f.id + f.message.slice(0, 18)));
-  if (tells.size >= 3) add("INFO", "FE-SLOP-CONSENSUS-01", 1, `${tells.size} distinct tells in one file; if three or more concern the structure of a section, send it back to critique`);
+  if (tells.size >= 3) add("INFO", "FE-SLOP-CONSENSUS-01", 1, `${tells.size} distinct tells in one file; if three or more have no reason in the direction, send it back to critique`);
   return findings;
 }
 
@@ -284,13 +288,36 @@ function scrollChecks(text, rules, isMarkup, add) {
   }
 }
 
-async function loadChromium() {
-  const tries = ["playwright-core", "playwright", process.env.PLAYWRIGHT_CORE_PATH].filter(Boolean);
-  for (const t of tries) {
-    try { const m = await import(/^([a-zA-Z]:[\\/]|\/)/.test(t) ? pathToFileURL(t).href : t); return (m.default || m).chromium || m.chromium; } catch {}
+/** Playwright when the project has it, otherwise a browser installed on this machine. */
+async function openBrowser() {
+  for (const t of ["playwright-core", "playwright", process.env.PLAYWRIGHT_CORE_PATH].filter(Boolean)) {
+    let chromium;
+    try { const m = await import(/^([a-zA-Z]:[\\/]|\/)/.test(t) ? pathToFileURL(t).href : t); chromium = (m.default || m).chromium || m.chromium; } catch { continue; }
+    for (const opts of [{ channel: "chrome" }, {}]) try { const browser = await chromium.launch(opts); return { browser, name: "Chrome/" + browser.version() + " through Playwright" }; } catch {}
   }
-  return null;
+  return launchInstalled();
 }
+
+const MIME = { ".html": "text/html; charset=utf-8", ".htm": "text/html; charset=utf-8", ".css": "text/css", ".js": "text/javascript", ".mjs": "text/javascript", ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".avif": "image/avif", ".gif": "image/gif", ".ico": "image/x-icon", ".woff2": "font/woff2", ".woff": "font/woff", ".mp4": "video/mp4", ".webm": "video/webm" };
+/** Serve one folder on 127.0.0.1, for built pages that load "/assets/..." or script modules. */
+async function serveFolder(root) {
+  const base = resolve(root);
+  const server = createServer((req, res) => {
+    let path; try { path = resolve(base, "." + decodeURIComponent(new URL(req.url, "http://x").pathname)); } catch { res.writeHead(400).end(); return; }
+    if (path !== base && !path.startsWith(base + sep)) { res.writeHead(403).end(); return; }
+    try { if (statSync(path).isDirectory()) path = join(path, "index.html"); const body = readFileSync(path); res.writeHead(200, { "content-type": MIME[extname(path).toLowerCase()] || "application/octet-stream" }).end(body); }
+    catch { res.writeHead(404).end(); }
+  });
+  await new Promise((ok, no) => { server.once("error", no); server.listen(0, "127.0.0.1", ok); });
+  return { url: (file) => "http://127.0.0.1:" + server.address().port + "/" + relative(base, resolve(file)).split(sep).map(encodeURIComponent).join("/"), close: () => { server.closeAllConnections(); server.close(); } };
+}
+/** The folder that "/..." links of a page start from: the closest one that holds the first linked file. */
+function webRoot(file, html, top = dirname(file)) {
+  const ref = (html.match(/\s(?:src|href)\s*=\s*["']?\/([^/"'\s>?#][^"'\s>?#]*)/i) || [])[1];
+  for (let d = dirname(file); ref; d = dirname(d)) { if (existsSync(join(d, ref))) return d; if (resolve(d) === resolve(top) || d === dirname(d)) break; }
+  return top;
+}
+const needsServer = (html) => /<(?:script|link|img)\b[^>]*\s(?:src|href)\s*=\s*["']?\/(?!\/)|<script\b[^>]*type\s*=\s*["']?module["']?[^>]*\ssrc/i.test(html);
 
 /** Runs in the page. Returns raw issues; the caller maps them to rule ids. */
 function pageProbe(vw) {
@@ -559,83 +586,152 @@ function effectiveContrastProbe() {
   };
 }
 
-export async function lintRender(targets) {
-  const chromium = await loadChromium();
-  if (!chromium) return { notRun: "playwright-core is not importable (npm i --no-save playwright-core next to this script, or set PLAYWRIGHT_CORE_PATH)", findings: [] };
-  let browser;
-  const exe = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  try { browser = await chromium.launch(process.platform === "darwin" && existsSync(exe) ? { executablePath: exe } : {}); }
-  catch (e) { try { browser = await chromium.launch(); } catch (e2) { return { notRun: "could not launch a browser: " + String(e2.message).slice(0, 100), findings: [] }; } }
-  const findings = [];
-  const ID = { density: ["WARN", "FE-DENSITY-01"], overflow: ["FAIL", "FE-VISUAL-AUDIT-02"], overflowWarn: ["WARN", "FE-VISUAL-AUDIT-02"], small: ["WARN", "FE-TYPO-FLOOR-01"], overlap: ["WARN", "FE-VISUAL-AUDIT-02"], side: ["FAIL", "FE-SIDE-ACCENT-01"], btnhue: ["FAIL", "FE-COLOR-RESTRAINT-01"] };
-  for (const t of targets) {
-    const url = /^https?:/.test(t) ? t : pathToFileURL(resolve(t)).href;
-    for (const vw of [390, 1280]) {
-      const page = await browser.newPage({ viewport: { width: vw, height: 900 } });
-      try {
-        await page.goto(url, { waitUntil: "load", timeout: 30000 });
-        await page.waitForTimeout(800);
-        const { out, buttons } = await page.evaluate(pageProbe, vw);
-        const seen = new Set();
-        for (const o of out) { const k = o.kind + o.msg.slice(0, 40); if (seen.has(k)) continue; seen.add(k); const [lv, id] = ID[o.kind]; findings.push({ level: lv, id, file: t, line: 0, message: `@${vw}px ${o.msg}` }); }
-        if (vw === 1280) for (const i of buttons) {
-          const sel = `[data-uilint-btn="${i}"]`;
-          try {
-            const rest = await page.evaluate(`(${effectiveContrastProbe.toString()})()(${JSON.stringify(sel)})`);
-            await page.hover(sel, { timeout: 1500 }); await page.waitForTimeout(350);
-            const cr = await page.evaluate(`(${effectiveContrastProbe.toString()})()(${JSON.stringify(sel)})`);
-            await page.mouse.move(0, 0);
-            if (cr && rest && rest >= 4.5 && cr < 4.5) findings.push({ level: "FAIL", id: "FE-COLOR-CONTRAST-01", file: t, line: 0, message: `@1280px hovered button ${i} label contrast ${cr.toFixed(2)}:1 < 4.5:1 (rest ${rest.toFixed(2)}:1)` });
-          } catch {}
-        }
-      } catch (e) { findings.push({ level: "WARN", id: "FE-VISUAL-AUDIT-02", file: t, line: 0, message: `@${vw}px could not render: ${String(e.message).slice(0, 80)}` }); }
-      await page.close();
-    }
-    // FE-SCROLL-BASE-01: content must stay readable when motion is reduced and when JS is off.
-    for (const [label, opts] of [["reduced motion", { reducedMotion: "reduce" }], ["JavaScript off", { javaScriptEnabled: false }]]) {
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...opts });
-      const page = await ctx.newPage();
-      try {
-        page.setDefaultTimeout(10000);
-        await page.goto(url, { waitUntil: "load", timeout: 30000 });
-        const height = Math.min(await page.evaluate("document.documentElement.scrollHeight"), 40000);
-        for (let y = 0; y <= height; y += 700) { await page.mouse.wheel(0, 700); await page.waitForTimeout(40); }
-        await page.waitForTimeout(400);
-        const { stopped, groups } = await tryReveals(page, opts.javaScriptEnabled !== false);
-        const report = (level, group, why) => { if (group) findings.push({ level, id: "FE-SCROLL-BASE-01", file: t, line: 0, message: `@1280px ${label}: ${group.count} text elements ${why}, e.g. ${group.ex}` }); };
-        if (stopped) findings.push({ level: "WARN", id: "FE-SCROLL-BASE-01", file: t, line: 0, message: `@1280px ${label}: the hidden text check stopped early (${stopped}); check the page by hand` });
-        else {
-          report("FAIL", groups.fail, "stay invisible after scrolling the page and trying nearby controls; the base state must be the visible state");
-          report("WARN", groups.warn, "appear only when hovering their container, or belong to a toggle that is not rendered at this width; check them by hand");
-          report("WARN", groups.unchecked, `were not checked because the page is over the limit of ${REVEAL_CAP} blocks; check them by hand`);
-        }
-      } catch {}
-      await ctx.close();
-    }
+const ID = { density: ["WARN", "FE-DENSITY-01"], overflow: ["FAIL", "FE-VISUAL-AUDIT-02"], overflowWarn: ["WARN", "FE-VISUAL-AUDIT-02"], small: ["WARN", "FE-TYPO-FLOOR-01"], overlap: ["WARN", "FE-VISUAL-AUDIT-02"], side: ["WARN", "FE-SIDE-ACCENT-01"], btnhue: ["FAIL", "FE-COLOR-RESTRAINT-01"] };
+/** Findings for what the probe saw at one width. Button colors count on working screens only. */
+export function probeFindings(out, vw, file, app) {
+  const seen = new Set();
+  return out.filter((o) => app || o.kind !== "btnhue").filter((o) => { const k = o.kind + o.msg.slice(0, 40); return !seen.has(k) && seen.add(k); })
+    .map((o) => ({ level: ID[o.kind][0], id: ID[o.kind][1], file, line: 0, message: `@${vw}px ${o.msg}` }));
+}
+const PAGE_LIMIT = 90000; // one page, all four passes
+
+async function renderPage(browser, t, url, result, app) {
+  const { findings, partial } = result;
+  const open = async (page) => { const r = await page.goto(url, { waitUntil: "load", timeout: 30000 }); if (r && r.status() >= 400) throw new Error("the server answered " + r.status()); };
+  for (const vw of [390, 1280]) {
+    const page = await browser.newPage({ viewport: { width: vw, height: 900 } });
+    try {
+      await open(page);
+      await page.waitForTimeout(800);
+      if (vw === 1280) {
+        const tree = adopt(await page.evaluate(snapshot));
+        if (!textOf(tree)) throw new Error("the page has no visible text; build it or start its server, then pass that folder or URL");
+        result.trees.set(t, tree);
+        lintStructure(tree, (level, id, line, message) => findings.push({ level, id, file: t, line, message: "@1280px " + message }));
+        const unloaded = () => page.evaluate(() => [...document.querySelectorAll('link[rel~="stylesheet"]')].filter((l) => !l.sheet && !l.disabled && matchMedia(l.media || "all").matches).map((l) => l.getAttribute("href")));
+        let broken = await unloaded();
+        for (let i = 0; broken.length && i < 6; i++) { await page.waitForTimeout(500); broken = await unloaded(); }
+        if (broken.length) partial.push(`render ${t}: seen without ${broken.length} stylesheet(s) that did not load, e.g. ${broken[0]}`);
+      }
+      const { out, buttons } = await page.evaluate(pageProbe, vw);
+      findings.push(...probeFindings(out, vw, t, app || TOOL_MARK.test(await page.evaluate("document.documentElement?.outerHTML ?? ''"))));
+      if (vw === 1280) for (const i of buttons) {
+        const sel = `[data-uilint-btn="${i}"]`;
+        try {
+          const rest = await page.evaluate(`(${effectiveContrastProbe.toString()})()(${JSON.stringify(sel)})`);
+          await page.hover(sel, { timeout: 1500 }); await page.waitForTimeout(350);
+          const cr = await page.evaluate(`(${effectiveContrastProbe.toString()})()(${JSON.stringify(sel)})`);
+          await page.mouse.move(0, 0);
+          if (cr && rest && rest >= 4.5 && cr < 4.5) findings.push({ level: "FAIL", id: "FE-COLOR-CONTRAST-01", file: t, line: 0, message: `@1280px hovered button ${i} label contrast ${cr.toFixed(2)}:1 < 4.5:1 (rest ${rest.toFixed(2)}:1)` });
+        } catch {} // a covered button cannot be hovered by a reader either
+      }
+    } finally { await page.close(); }
   }
-  await browser.close();
-  return { findings };
+  // FE-SCROLL-BASE-01: content must stay readable when motion is reduced and when JS is off.
+  for (const [label, opts] of [["reduced motion", { reducedMotion: "reduce" }], ["JavaScript off", { javaScriptEnabled: false }]]) {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, ...opts });
+    try {
+      const page = await ctx.newPage();
+      page.setDefaultTimeout(10000);
+      await open(page);
+      const height = Math.min(await page.evaluate("document.documentElement.scrollHeight"), 40000);
+      for (let y = 0; y <= height; y += 700) { await page.mouse.wheel(0, 700); await page.waitForTimeout(40); }
+      await page.waitForTimeout(400);
+      const { stopped, groups } = await tryReveals(page, opts.javaScriptEnabled !== false);
+      const report = (level, group, why) => { if (group) findings.push({ level, id: "FE-SCROLL-BASE-01", file: t, line: 0, message: `@1280px ${label}: ${group.count} text elements ${why}, e.g. ${group.ex}` }); };
+      if (stopped) findings.push({ level: "WARN", id: "FE-SCROLL-BASE-01", file: t, line: 0, message: `@1280px ${label}: the hidden text check stopped early (${stopped}); check the page by hand` });
+      else {
+        report("FAIL", groups.fail, "stay invisible after scrolling the page and trying nearby controls; the base state must be the visible state");
+        report("WARN", groups.warn, "appear only when hovering their container, or belong to a toggle that is not rendered at this width; check them by hand");
+        report("WARN", groups.unchecked, `were not checked because the page is over the limit of ${REVEAL_CAP} blocks; check them by hand`);
+      }
+    } catch (e) { partial.push(`hidden text with ${label} on ${t}: ${String(e.message).split("\n")[0].slice(0, 120)}`); }
+    await ctx.close();
+  }
+}
+
+/** Render pages. Returns {findings, partial, trees, name}, or notRun when no browser started.
+ *  partial lists what could not be checked; trees maps a target to its rendered element tree. */
+export async function lintRender(targets, { pageLimit = PAGE_LIMIT, roots = [], app = false } = {}) {
+  const result = { findings: [], partial: [], trees: new Map() };
+  if (!targets.length) return result;
+  const { browser, name, error } = await openBrowser();
+  if (!browser) return { ...result, notRun: error };
+  result.name = name;
+  const servers = new Map(), queue = [...targets];
+  const serve = (folder) => servers.get(folder) || servers.set(folder, serveFolder(folder)).get(folder);
+  const next = async () => {
+    for (let t; (t = queue.shift()) !== undefined;) {
+      const open = [], part = { findings: [], partial: [], trees: result.trees };
+      const own = { newContext: async (o) => { const c = await browser.newContext(o); open.push(c); return c; }, newPage: async (o) => { const p = await browser.newPage(o); open.push(p); return p; } };
+      let timer;
+      try {
+        let url = t;
+        if (!/^https?:/.test(t)) {
+          const html = readFileSync(t, "utf8");
+          url = needsServer(html) ? (await serve(webRoot(t, html, roots.find((d) => !relative(d, t).startsWith(".."))))).url(t) : pathToFileURL(resolve(t)).href;
+        }
+        const work = renderPage(own, t, url, part, app);
+        work.catch(() => {});
+        await Promise.race([work, new Promise((_, no) => { timer = setTimeout(() => no(new Error("stopped after " + pageLimit / 1000 + "s")), pageLimit); })]);
+      } catch (e) {
+        part.partial.push(`render ${t}: ${String(e.message).split("\n")[0].slice(0, 160)}`);
+        for (const c of open) Promise.resolve(c.close()).catch(() => {});
+      } finally { clearTimeout(timer); }
+      result.findings.push(...part.findings); result.partial.push(...part.partial);
+    }
+  };
+  try { await Promise.all(Array.from({ length: 4 }, next)); }
+  finally {
+    for (const s of servers.values()) s.then((x) => x.close(), () => {});
+    await Promise.race([browser.close(), new Promise((r) => setTimeout(r, 8000).unref())]);
+  }
+  return result;
+}
+
+/** Drop a rendered finding that repeats a source finding: the source one has the line number. */
+export function withoutRepeats(source, rendered) {
+  const key = (f) => f.file + f.id + f.message.replace(/^@\d+px /, "").slice(0, 24);
+  const known = new Set(source.map(key));
+  return rendered.filter((f) => !known.has(key(f)));
+}
+
+/** Read targets into {files, urls: [{url, html}]}. Throws when one is missing. */
+export async function readTargets(targets) {
+  const files = [], urls = [];
+  for (const t of targets) {
+    if (/^https?:/.test(t)) { const r = await fetch(t, { signal: AbortSignal.timeout(20000) }).catch((e) => { throw new Error(`could not fetch ${t}: ${e.cause?.code || e.message}`); }); if (!r.ok) throw new Error(`could not fetch ${t}: HTTP ${r.status}`); urls.push({ url: t, html: await r.text() }); }
+    else if (existsSync(t)) walkFiles(t, files);
+    else throw new Error("not found: " + t);
+  }
+  // A page's own stylesheets belong to it
+  for (const f of [...files]) if (/\.html?$/i.test(f)) for (const c of linkedCss(f, readFileSync(f, "utf8"))) { const p = relative(process.cwd(), c.file); if (!/\.min\.css$/.test(p) && !files.some((x) => resolve(x) === c.file)) files.push(p); }
+  return { files: files.map((f) => relative(process.cwd(), f) || f), urls };
+}
+
+/** Static findings for everything readTargets returned. */
+export function lintSources({ files, urls }, options) {
+  return [...files.flatMap((f) => { const s = readFileSync(f, "utf8"); return lintStatic(f, s, /\.html?$/i.test(f) ? linkedCss(f, s) : [], options); }), ...urls.flatMap(({ url, html }) => lintStatic(url, html, null, options))];
 }
 
 async function main() {
   const args = process.argv.slice(2);
   const json = args.includes("--json"), render = args.includes("--render");
   const targets = args.filter((a) => !a.startsWith("--"));
-  if (!targets.length) { process.stderr.write("usage: ui-lint.mjs <file|dir|url>... [--render] [--json]\n"); process.exit(3); }
-  const files = [], urls = [];
-  for (const t of targets) { if (/^https?:/.test(t)) urls.push(t); else if (existsSync(t)) walkFiles(t, files); else { process.stderr.write(`not found: ${t}\n`); process.exit(3); } }
-  const findings = [];
-  for (const f of files) findings.push(...lintStatic(relative(process.cwd(), f) || f, readFileSync(f, "utf8")));
-  let notRun = null;
+  if (!targets.length) { process.stderr.write("usage: ui-lint.mjs <file|dir|url>... [--app] [--render] [--json]\n"); process.exit(3); }
+  let input;
+  try { input = await readTargets(targets); } catch (e) { process.stderr.write(e.message + "\n"); process.exit(3); }
+  if (!input.files.length && !input.urls.length) { process.stdout.write("NOT_RUN no page, stylesheet or component found\n"); process.exit(3); }
+  const app = args.includes("--app"), findings = lintSources(input, { app }), missed = [];
+  if (!render && input.urls.length) missed.push("structure checks on a URL: add --render");
   if (render) {
-    const r = await lintRender([...files.filter((f) => /\.html?$/i.test(f)), ...urls]);
-    notRun = r.notRun; findings.push(...r.findings);
+    const roots = targets.filter((t) => existsSync(t) && statSync(t).isDirectory());
+    const r = await lintRender([...input.files.filter((f) => /\.html?$/i.test(f)), ...input.urls.map((u) => u.url)], { roots, app });
+    findings.push(...withoutRepeats(findings, r.findings));
+    missed.push(...(r.notRun ? ["render " + r.notRun] : r.partial));
   }
-  const code = emit(findings, { json, label: "ui-lint" });
-  if (notRun) { process.stdout.write(`NOT_RUN render ${notRun}\n`); process.exit(3); }
-  if (!files.length && !urls.length) process.exit(3);
-  process.exit(code);
+  const code = emit(findings, { json, label: "ui-lint", notRun: missed });
+  process.exitCode = missed.length ? 3 : code;
 }
 
-// Hosts reach this file through a symlinked skill folder, so compare real paths.
 if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();

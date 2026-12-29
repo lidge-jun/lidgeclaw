@@ -1,9 +1,6 @@
 # Database — PostgreSQL & MongoDB
 
-Stack-specific database rules.
-Synthesized from dev-backend + senior-backend + mrgoonie databases skill.
-
----
+Capture the plan and row counts for both a selective key and a common key. Compare rows examined per result before and after the change.
 
 ## Database Selection Guide
 
@@ -22,20 +19,22 @@ Synthesized from dev-backend + senior-backend + mrgoonie databases skill.
 - Rapid prototyping
 
 ### Both Support:
-JSON/JSONB, full-text search, geospatial, replication, ACID transactions.
+Document storage (PostgreSQL JSONB, MongoDB BSON), full-text search, geospatial, replication, ACID transactions.
 
 ---
 
 ## Query Optimization
 
-### EXPLAIN Everything
+### Read the Plan
 ```sql
-EXPLAIN ANALYZE SELECT * FROM orders
+-- Plain EXPLAIN does not run the query. ANALYZE runs it, writes included.
+EXPLAIN (ANALYZE, BUFFERS) SELECT id, status, created_at FROM orders
 WHERE user_id = 123
 ORDER BY created_at DESC
 LIMIT 10;
 
--- Look for: Seq Scan (bad) vs Index Scan (good)
+-- A Seq Scan on a small table or a large share of rows is fine.
+-- Look for: many rows removed by a filter, and estimates far from actual rows
 -- Check: actual time, rows, loops
 ```
 
@@ -84,7 +83,7 @@ ORM solutions:
 | Covering   | Avoid table lookups | `CREATE INDEX idx_email_name ON users(email) INCLUDE (name)`            |
 | Expression | Computed values     | `CREATE INDEX idx_lower_email ON users(LOWER(email))`                   |
 
-**Rule of thumb:** If a WHERE clause column appears in slow queries → index it.
+**Rule of thumb:** Index for a measured slow query: equality columns first, then range or sort columns. Every index slows writes. On a live PostgreSQL table use `CREATE INDEX CONCURRENTLY` outside a transaction, and drop the invalid index if the build fails.
 
 ---
 
@@ -136,7 +135,7 @@ SELECT schemaname, relname, n_dead_tup, n_live_tup
 FROM pg_stat_user_tables
 ORDER BY n_dead_tup DESC;
 
--- Check missing indexes
+-- Tables to inspect for a missing index (small tables also show up here)
 SELECT relname, seq_scan, idx_scan
 FROM pg_stat_user_tables
 WHERE seq_scan > idx_scan AND seq_scan > 100;
@@ -148,7 +147,6 @@ WHERE seq_scan > idx_scan AND seq_scan > 100;
 | pg_stat_statements | Query performance tracking |
 | pgvector           | AI vector search           |
 | PostGIS            | Geospatial data            |
-| uuid-ossp          | UUID generation            |
 | pg_trgm            | Fuzzy text search          |
 
 ---

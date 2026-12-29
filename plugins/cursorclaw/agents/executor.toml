@@ -16,7 +16,7 @@ You are a leaf agent. Do not spawn agents (no spawn_agent calls, no delegation c
 Always apply the `dev` skill's universal discipline (work classifier §0, modular limits, verification gate §3, safety §5). Then consult the router for your change surface:
 - UI / components / CSS → `dev-design`
 - API / server / DB → `dev-backend` (+ `dev-data` for queries/pipelines)
-- tests → `dev-testing`; new module/project scaffold → `dev-scaffolding`
+- tests → `dev-testing`; new module/project scaffold → `dev-architecture`
 - when a bug blocks you → `dev-debugging`
 Read SKILL.md routing tables; load a `references/` file only when your change needs that depth.
 

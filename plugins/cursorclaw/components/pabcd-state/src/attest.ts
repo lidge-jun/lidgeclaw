@@ -48,6 +48,8 @@ export interface Attestation {
   planPaths?: string[];
   /** P>A (RESEARCH-GATE-01): research size plus its record or skip reason. Checked by plan-gate.ts. */
   research?: { size: string; reason?: string; record?: string };
+  /** Optional work class ("C0".."C5"). */
+  workClass?: string;
   /** Gated edges (260714 wp4): the ONE work-phase this cycle advances. Must match the
    *  bound goalplan's effective active work-phase (LOOP-UNIT-CHAIN-01 binding). */
   workPhaseId?: string;
@@ -66,6 +68,19 @@ export const GATED_TRANSITIONS: ReadonlySet<string> = new Set(["P>A", "A>B", "B>
 
 /** Obvious placeholders that do not count as a real narrative. */
 export const PLACEHOLDER_DID = /^(tbd|todo|n\/?a|none|done|ok|\.+|-+)$/i;
+
+const MIN_SKIP_REASON_LEN = 15;
+const TRIVIAL_SKIP_REASON = /^(?:x|n\/a|none|todo|tbd|too busy|skip|skipped|later|no time|fast|urgent)\.?$/i;
+
+export function isTrivialSkipReason(reason: string | undefined): boolean {
+  const trimmed = (reason ?? "").trim();
+  return (
+    trimmed.length < MIN_SKIP_REASON_LEN
+    || PLACEHOLDER_DID.test(trimmed)
+    || /^<[^<>]*>$/.test(trimmed)
+    || TRIVIAL_SKIP_REASON.test(trimmed)
+  );
+}
 
 export interface AttestResult {
   ok: boolean;
@@ -126,6 +141,10 @@ export function coerceAttest(obj: unknown): Attestation | null {
     if (typeof research.record === "string") att.research.record = research.record.trim();
   }
   if (typeof rec.workPhaseId === "string") att.workPhaseId = rec.workPhaseId.trim();
+  if (typeof rec.workClass === "string") {
+    const wc = rec.workClass.trim().toUpperCase();
+    if (wc.length > 0) att.workClass = wc;
+  }
   if (typeof rec.testReceiptPath === "string") att.testReceiptPath = rec.testReceiptPath.trim();
   return att;
 }

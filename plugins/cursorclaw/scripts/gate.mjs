@@ -19,12 +19,14 @@
  *    that NEGATE the phrase ("no hook enforces ...") or CITE it as an example/violation
  *    are exempt, since those are the opposite of a false assertion.
  */
+import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, existsSync, statSync } from "node:fs";
 import { join, dirname, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { check as inventoryCheck } from "./inventory.mjs";
 import { checkCommandNames, checkSkillNames, checkSkillText } from "./skill-hosts.mjs";
 import { checkPromptArchitecture as promptArchitectureCheck } from "./check-prompt-architecture.mjs";
+import { checkCorrections as correctionsCheck } from "./check-corrections.mjs";
 import { isMain } from "./is-main.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -343,6 +345,59 @@ export function checkSkillHosts(repoRoot = REPO_ROOT) {
   }
 }
 
+export function checkCorrections(repoRoot = REPO_ROOT) {
+  const pluginRoot = join(repoRoot, "plugins", "cursorclaw");
+  try {
+    const result = correctionsCheck({ pluginRoot });
+    return { ok: result.ok, violations: result.violations.map((v) => "corrections: " + v) };
+  } catch (err) {
+    return { ok: false, violations: ["corrections check failed: " + (err?.message ?? String(err))] };
+  }
+}
+
+export const DEVLOG_MARKDOWN_BYTE_BUDGET = 1_000_000;
+
+export function checkDevlogHygiene(repoRoot = REPO_ROOT, { maxBytes = DEVLOG_MARKDOWN_BYTE_BUDGET } = {}) {
+  const violations = [];
+  const devlogDir = resolve(resolveDevlogRoot(repoRoot));
+  if (!existsSync(devlogDir)) return { ok: true, violations, totalMarkdownBytes: 0 };
+  const insideRepo = devlogDir.startsWith(resolve(repoRoot) + sep);
+  let files = [];
+  if (insideRepo && existsSync(join(repoRoot, ".git"))) {
+    try {
+      const relRoot = relative(repoRoot, devlogDir).split(sep).join("/");
+      const out = execFileSync("git", ["ls-files", "-z", "--", relRoot], { cwd: repoRoot, encoding: "utf8" });
+      files = out.split("\0").filter(Boolean).map((rel) => ({ rel, abs: join(repoRoot, rel) }));
+    } catch (err) {
+      return { ok: false, violations: [`devlog-hygiene fail-closed: git ls-files failed (${err?.message ?? String(err)})`], totalMarkdownBytes: 0 };
+    }
+  } else {
+    const walk = (dir) => {
+      for (const e of readdirSync(dir, { withFileTypes: true })) {
+        if (e.name.startsWith(".")) continue;
+        const p = join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else files.push({ rel: relative(repoRoot, p).split(sep).join("/"), abs: p });
+      }
+    };
+    walk(devlogDir);
+  }
+  let totalMarkdownBytes = 0;
+  for (const { rel, abs } of files) {
+    if (!rel.toLowerCase().endsWith(".md")) {
+      violations.push(`devlog-hygiene: tracked non-Markdown file '${rel}' — keep devlog/ Markdown-only (no binaries, HTML, or scratch dumps).`);
+    } else if (existsSync(abs)) {
+      totalMarkdownBytes += statSync(abs).size;
+    }
+  }
+  if (totalMarkdownBytes > maxBytes) {
+    violations.push(
+      `devlog-hygiene: tracked devlog/ Markdown size ${totalMarkdownBytes} bytes exceeds budget ${maxBytes} bytes — compact or archive bloated devlog docs.`,
+    );
+  }
+  return { ok: violations.length === 0, violations, totalMarkdownBytes };
+}
+
 export function runGate(repoRoot = REPO_ROOT) {
   const checks = {
     statusSync: checkStatusSync(repoRoot),
@@ -350,6 +405,7 @@ export function runGate(repoRoot = REPO_ROOT) {
     inventory: checkInventory(repoRoot),
     promptArchitecture: checkPromptArchitecture(repoRoot),
     skillHosts: checkSkillHosts(repoRoot),
+    corrections: checkCorrections(repoRoot),
     // WP1/100: report-only. Its findings go to `warnings`, never `violations`, so a dead
     // verifier claim is surfaced without walling off work (see checkVerifierClaims).
     verifierClaims: checkVerifierClaims(repoRoot),
@@ -360,6 +416,7 @@ export function runGate(repoRoot = REPO_ROOT) {
     ...checks.inventory.violations,
     ...checks.promptArchitecture.violations,
     ...checks.skillHosts.violations,
+    ...checks.corrections.violations,
   ];
   const warnings = [...checks.verifierClaims.warnings];
   return { ok: violations.length === 0, checks, violations, warnings };

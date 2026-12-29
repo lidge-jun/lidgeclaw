@@ -1,20 +1,22 @@
 # Loop runtime lifecycle
 
+On Claude Code, Cursor or ZCode, translate tool names with the [Host map](../../dev/references/host-map.md).
+
 Read only for authorized HOTL entry/resume or continuation/completion diagnosis.
 Mode selection belongs to [cxc-loop](../SKILL.md); follow the live host tool contract.
 
 ## Entry and resume
 
 Before claiming loop progress, apply ORCH-MANDATE-01 in
-[cxc-loop](../SKILL.md#execution-invariants) and the binding, status and artifact procedure in
+[cxc-loop](../SKILL.md#each-cycle) and the binding, status and artifact procedure in
 [phase control](../../pabcd/references/phase-control.md)
 (SESSION-IDENTITY-01, ORCH-ARTIFACT-01, ATTEST-SHAPE-01).
 A phase without a persisted transition and real artifact did not happen.
 If PATH resolves an older development `cxc`, run session, orchestrate and loop
-commands through the installed plugin, `node "<pluginRoot>/bin/cursorclaw.mjs"`, and
+commands through the installed plugin, `node "<pluginRoot>/bin/cxc.mjs"`, and
 leave the development checkout untouched.
 
-For a new authorized HOTL goal in Codex, follow this order:
+For a new authorized HOTL goal, follow this order:
 
 ```text
 create_goal
@@ -24,12 +26,9 @@ create_goal
   -> update_goal status complete
 ```
 
-In Claude Code the agent has no goal tool. Run `crc loop init` first, hand the user the `/goal` line from the
-[Host map](../../dev/references/host-map.md#continuing-a-loop) and go on working. When `crc loop finish` prints
-`LOOP DONE`, show that output; the user's goal ends on it. In Cursor and ZCode nothing starts another turn, so end an
-unfinished turn with the `next:` line of `crc loop status`.
-
-The [durable plan](durable-goalplan.md) owns the goal text and registration. On resume,
+`create_goal` and `update_goal` are deferred tools by default (`defer_goal_tools`, Codex 0.180). Search for
+them before you report them missing. [cxc-loop](../SKILL.md#start) has the goal text and
+registration commands. On resume,
 inspect and reuse the matching active goal and plan. Resolve scope mismatches instead of
 overwriting them: `loop init` refuses to replace an open cycle or an unfinished plan. HITL enters only within its requested scope and without a host goal.
 After D closes to IDLE, run `crc loop status` and apply the
@@ -44,18 +43,18 @@ Run `crc loop status` first, and again after compaction. It rebuilds the positio
 session state, goalplan and decisions, so it needs nothing from the transcript. It prints
 the phase, the active work-phase, unmet criteria and one `next` line. Follow that line.
 When the bound source worktree was deleted, it prints the Git command that restores it.
-When it prints `--cwd`, use that `--cwd` on every `crc` command. A `plateau` line means
+When it prints `--cwd`, use that `--cwd` on every `cxc` command. A `plateau` line means
 that the last metric values did not improve. Re-plan with at least two different approaches.
 
 ## Waiting on the user
 
-An active goal continues while a question is open. When all remaining work waits on
+Codex continues an active goal while a question is open. When all remaining work waits on
 the user:
 
 1. Ask through the host, record it with `crc loop ask --work-phase <id> [--criterion <id>]`,
    and continue independent work.
 2. When `loop status` says to wait, state the open question once and end the turn.
-3. In Codex, when the same wait holds for three consecutive goal turns, call `update_goal` with
+3. When the same wait holds for three consecutive goal turns, call `update_goal` with
    status `blocked`. Codex forbids it earlier. Use `paused` only when the user asks for a pause.
 4. When the reply arrives, run `crc loop decide`, then `crc loop status`, and work in that
    turn. The agent cannot reactivate a blocked goal, so tell the user to resume it if
@@ -69,7 +68,7 @@ and all of them are done, at least one criterion exists and all are met with evi
 it exits 1 and names each reason. It also refuses when it cannot read the state, the plan
 or the source. Never weaken criteria or shrink a plan to pass (LOOP-CONTINUE-01).
 
-In Codex, call `update_goal` with status complete only after that line appears. Nothing blocks an
+Call `update_goal` with status complete only after that line appears. Nothing blocks an
 earlier call, so the order is the agent's obligation.
 
 On refusal, act on the named reason: restore unreadable state or a missing plan, close an
@@ -87,8 +86,8 @@ Run it from the session's checkout (or pass `--cwd`): in repo and local state mo
 the record is read there, so pr-record refuses a directory that holds no state for the
 session. External mode shares the record across the origin's checkouts.
 If `crc loop --help` does not list a verb named here, the installed plugin is older than
-these skills (`crc --version`). Update the plugin from the
-lidgeclaw checkout with `scripts/global-install.sh` and start a new session.
+these skills (`cxc --version`). Update the plugin with
+`codex plugin marketplace upgrade codexclaw` and open a new thread.
 
 A docs-only roadmap cycle in a repository that forbids committing plans keeps
 its plan units outside the commit (`CODEXCLAW_PLANS_DIR` or `state.plansDir`;
@@ -98,6 +97,6 @@ source change.
 
 Before waiting on dispatched work or long external processes, read
 [Waiting on work](waiting.md), the mode-neutral owner of wait and retirement rules.
-It also owns the cross-turn preflight: a host goal starts a new turn when the thread
+It also owns the cross-turn preflight: the native goal starts a new turn when the thread
 is idle, but a dispatch expected to outlive this turn still needs a verified wake arranged
 BEFORE the turn yields.

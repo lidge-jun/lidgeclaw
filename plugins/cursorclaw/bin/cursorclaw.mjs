@@ -1,21 +1,7 @@
 #!/usr/bin/env node
 /**
- * Payload-resident `crc` dispatcher (260724 fresh-install stabilization, WP1).
- *
- * WHY: the marketplace payload is only `plugins/cursorclaw/` — the repo-root
- * `bin/cursorclaw.mjs` (the PATH-level `crc` for repo checkouts) never ships.
- * This file gives every install a runnable command surface:
- *
- *   node "<payloadRoot>/bin/crc.mjs" orchestrate status --session <id>
- *
- * Printed commands resolve to exactly that invocation when `crc` is not on
- * PATH (components/cxc-ops/src/cxc-resolve.ts). Command set mirrors the root
- * dispatcher's payload-servable subset; a parity test pins the two tables
- * against each other (plugins/cursorclaw/test/payload-bin.test.mjs).
- *
- * Not here (repo-checkout-only, by design): `gui` (needs node_modules) and
- * `map` (root bin owns the python bootstrap ladder; the repo-map skill docs
- * the payload path). Both print a pointer instead of failing cryptically.
+ * Payload-resident `crc` dispatcher shipped inside `plugins/cursorclaw/`.
+ * Command set mirrors root `bin/cursorclaw.mjs` (verified by payload-bin.test.mjs).
  */
 import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
@@ -85,6 +71,7 @@ const HELP = [
   "  enable | disable | status      declared Codex feature flags",
   "  config                         managed config.toml keys",
   "  doctor | reset                 plugin health / state reset",
+  "  lint | correct                 zero-dep discipline lint, shrink-only ratchets & /correct fixtures",
   "",
   "Workspace intelligence:",
   '  chat search "q" | memory search "q"   recall over ~/.cursor artifacts',
@@ -92,6 +79,7 @@ const HELP = [
   "",
   "Operations:",
   "  subagents | provider | serve | service",
+  "  pr-wait <pr>                   wait for PR checks/readiness/change via gh (head-bound)",
   "  bg run|list|get|cancel|drain   background tasks; drain collects this session's results",
   "",
   "Repo-checkout only (not in the payload dispatcher):",
@@ -128,8 +116,6 @@ if (isMain) {
     console.log(HELP);
     process.exit(0);
   }
-  // #47: `crc --version` was reported as an unknown command, so the only way to
-  // learn which payload was installed was to read the cache path.
   if (cmd === "version" || cmd === "--version" || cmd === "-v") {
     try {
       const manifest = JSON.parse(
@@ -141,6 +127,18 @@ if (isMain) {
       console.error(`crc --version: could not read the plugin manifest (${err.code ?? err.message})`);
       process.exit(1);
     }
+  }
+  if (cmd === "lint") {
+    const { runLintCli } = await import("../scripts/lint-discipline.mjs");
+    process.exit(runLintCli(process.argv.slice(3)));
+  }
+  if (cmd === "correct") {
+    const { runCorrectCli } = await import("../scripts/check-corrections.mjs");
+    process.exit(runCorrectCli(process.argv.slice(3)));
+  }
+  if (cmd === "pr-wait") {
+    const { runPrWaitCli } = await import("../scripts/pr-wait.mjs");
+    process.exit(await runPrWaitCli(process.argv.slice(3)));
   }
   if (cmd === "gui" || cmd === "map") {
     console.log(
@@ -158,13 +156,8 @@ if (isMain) {
     console.error("crc: " + problem);
     process.exit(1);
   }
-  // Component CLI argv contracts (mirror root bin):
-  //   config-guard feature verbs: [disable-rewritten-verb, ...rest]. `uninstall` is
-  //     rewritten to `disable` because config-guard main() has no uninstall case: a raw
-  //     token hits the switch default and does not disable. `config` still forwards its
-  //     full argv so `config set <key> <value>` keeps its arguments;
-  //     skill-search: [search|show, ...] (drop the "skill" verb);
-  //   provider-bridge: ["detect", ...rest]; everything else: [cmd, ...rest] verbatim.
+  // config-guard rewrites `uninstall` -> `disable` while preserving `config` args;
+  // skill-search/bg-wake drop the leading verb; provider-bridge prefixes "detect".
   if (component === "config-guard") {
     if (cmd === "config") {
       process.exit(delegate(component, process.argv.slice(2)));
